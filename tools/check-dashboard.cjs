@@ -54,6 +54,7 @@ const cameraFrames = [
 function currentRecord(overrides = {}) {
   const local = new Date(now + weatherOffset + 10 * HOUR).toISOString();
   const values = quality.currentSensors.map(key => key === '7' ? 1000 : key === '6' ? 400 : key === '3' ? 50 : key === '21' ? 13.8 : key === '23' ? 10 : key === '32' ? 0 : 20);
+  values[1] = 312.3; // Reserve all three bearing digits plus the degree sign.
   values[3] = currentMode === 'partial' ? 25.7 : 23.4;
   if (currentMode === 'partial') { values[28] = 'NaN'; values[20] = -100; }
   for (const [index, value] of Object.entries(overrides)) values[Number(index)] = value;
