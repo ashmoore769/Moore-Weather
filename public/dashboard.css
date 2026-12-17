@@ -300,10 +300,17 @@ body.current-page.layout-landscape .layout-radar { flex:none; }
 
 .current-page .radar-map { position:absolute; inset:0; }
 
-/* Wide landscape desktops use the spare space beside Soil Profile to extend
-   the radar viewport. SkyCam retains its 4:3 image framing. Other layouts
-   keep the two original, identically sized weather viewfinders. */
-@media(min-width:1200px) {
+/* A shared soil row gives tablet trends more space without an excessively tall radar. */
+@media(min-width:900px) and (max-width:1199px) {
+  body.current-page.layout-landscape .content-layout {
+    grid-template-areas:"primary visuals" "soil soil";
+    grid-template-rows:auto auto;
+  }
+  body.current-page.layout-landscape .current-visuals { contain:size; }
+}
+/* Grow the radar viewport to the bottom of the neighbouring column.
+   SkyCam retains its 4:3 framing in both landscape arrangements. */
+@media(min-width:900px) {
   body.current-page.layout-landscape .current-visuals {
     align-self:stretch;
     min-height:0;

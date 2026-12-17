@@ -42,11 +42,11 @@
 @container (max-width:248px) {
   #windCompass { top:0; width:63px; height:63px; }
   #windCompass text { font-size:13px; }
+  .bearing-body .subtle { display:none; }
   #windFrom { max-width:calc(100% - 65px); }
 }
 @container (max-width:208px) {
   #windCompass { width:54px; height:54px; top:5px; }
-  .bearing-body .subtle { display:none; }
   #windFrom { max-width:calc(100% - 55px); font-size:10px; }
 }
 @container (max-width:159px) {
@@ -54,11 +54,11 @@
   #windFrom { max-width:calc(100% - 46px); }
 }
 @container (max-width:141px) {
-  #windCompass { width:39px; height:39px; top:9px; }
+  #windCompass { width:39px; height:39px; top:17px; }
   #windFrom { max-width:calc(100% - 39px); }
 }
 @container (max-width:120px) {
-  #windCompass { width:35px; height:35px; top:9px; }
+  #windCompass { width:35px; height:35px; top:18px; }
 }
 .thermal-card {
   margin-top:10px; border:1px solid var(--border); border-top:2px solid #7cb3bc;

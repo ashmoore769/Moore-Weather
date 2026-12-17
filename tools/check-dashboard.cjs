@@ -557,7 +557,8 @@ async function visualWindows(page) {
       radarPanel:rect('.layout-radar'),
       radarControls:rect('.radar-controls'),
       soil:rect('#soilProfile'),
-      stretched:innerWidth>=1200 && document.body.classList.contains('layout-landscape')
+      primary:rect('.layout-primary'), sharedSoil:innerWidth<1200,
+      stretched:innerWidth>=900 && document.body.classList.contains('layout-landscape')
     };
   });
   const {camera,radar,radarPanel,radarControls,soil,stretched}=boxes;
@@ -565,13 +566,14 @@ async function visualWindows(page) {
   assert.ok(Math.abs(camera.width/camera.height-4/3)<.01);
   if(stretched) {
     assert.ok(radar.height>=camera.height+20, 'Desktop radar should use surplus height while SkyCam stays 4:3: '+JSON.stringify(boxes));
-    assert.ok(Math.abs(radarPanel.bottom-soil.bottom)<=3,
-      'Desktop radar controls should finish level with Soil Profile: '+JSON.stringify(boxes));
+    const neighbour=boxes.sharedSoil ? boxes.primary : soil;
+    assert.ok(Math.abs(radarPanel.bottom-neighbour.bottom)<=3,
+      'Landscape radar controls should finish level with the adjacent column: '+JSON.stringify(boxes));
     assert.ok(radarControls.y>=radar.bottom-1,
       'Radar playback controls remain below the expanded map: '+JSON.stringify(boxes));
   } else {
     assert.ok(Math.abs(camera.height-radar.height)<2,
-      'Original equal-sized weather viewfinders remain on phones and narrower layouts: '+JSON.stringify(boxes));
+      'Original equal-sized weather viewfinders remain on phones and portrait layouts: '+JSON.stringify(boxes));
   }
   await cameraLabels(page);
   await page.evaluate(()=>{
@@ -594,7 +596,7 @@ async function soilProfileLayout(page) {
       nested:document.querySelector('#weatherData').contains(soil),
       count:document.querySelectorAll('#soilProfile').length,
       soil:rect(soil), weather:rect(document.querySelector('#weatherData')),
-      primary:rect(document.querySelector('.layout-primary')),
+      primary:rect(document.querySelector('.layout-primary')), radar:rect(document.querySelector('.layout-radar')), sharedSoil:innerWidth<1200,
       forecast:rect(document.querySelector('#forecastSummary')),
       rows:[...soil.querySelectorAll('.soil-reading')].map(row => ({box:rect(row),
         metrics:[...row.querySelectorAll('.soil-reading-value')].map(metric => ({box:rect(metric),
@@ -604,7 +606,9 @@ async function soilProfileLayout(page) {
   assert.equal(geometry.count,1,'One soil card serves every layout');
   if(geometry.landscape) {
     assert.equal(geometry.nested,true,'Desktop soil sits within the current readings section');
-    assert.ok(Math.abs(soil.x-primary.x)<1 && Math.abs(soil.width-primary.width)<1,'Desktop soil aligns with the readings column');
+    const edge=geometry.sharedSoil ? geometry.radar.right : primary.right;
+    assert.ok(Math.abs(soil.x-primary.x)<1 && Math.abs(soil.right-edge)<1,'Soil aligns with the dashboard grid');
+    if (geometry.sharedSoil) assert.ok(Math.abs(soil.y-geometry.radar.bottom-20)<2,'No empty space below tablet radar');
     assert.ok(Math.abs(soil.y-primary.bottom-20)<1,'Desktop soil follows the readings with the normal grid gap');
     assert.ok(soil.bottom<=weather.bottom,'Desktop soil stays inside the current readings section');
     assert.ok(forecast.y>=weather.bottom+12 && forecast.y<=weather.bottom+40,'Forecast follows the main section without a vacated soil-card gap');
