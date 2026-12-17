@@ -1,0 +1,147 @@
+(() => {
+  'use strict';
+  const byId = id => document.getElementById(id);
+  const current = byId('weatherData');
+  const valid = Number.isFinite;
+  let latest, estimate, series = [], staleTimer, lastAngle;
+  const from = ['north','north-north-east','north-east','east-north-east','east','east-south-east','south-east','south-south-east',
+    'south','south-south-west','south-west','west-south-west','west','west-north-west','north-west','north-north-west'];
+
+  function shape(parent, tag, attributes) {
+    const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+    parent.append(node);
+  }
+  for (let i = 0; i < 32; i++) {
+    shape(byId('windTicks'), 'line', { x1:44, x2:44, y1:16, y2:i % 4 ? 18.5 : 21, opacity:i % 4 ? .5 : .9,
+      transform:'rotate(' + i * 11.25 + ' 44 44)' });
+  }
+
+  // This is a wind-from bearing. Take the shortest route when crossing north.
+  function wind(degrees, speed, fresh) {
+    const dial = byId('windCompass'), needle = byId('windNeedle');
+    const active = fresh && valid(degrees) && valid(speed) && speed > 0;
+    dial.toggleAttribute('data-inactive', !active);
+    needle.setAttribute('visibility', active ? 'visible' : 'hidden');
+    if (active) {
+      const previous = lastAngle ?? degrees;
+      lastAngle = previous + ((degrees - previous) % 360 + 540) % 360 - 180;
+      needle.style.transform = 'rotate(' + lastAngle + 'deg)';
+    } else lastAngle = undefined;
+    const direction = valid(degrees) ? from[Math.round(degrees / 22.5) % 16] : '';
+    const word = !fresh ? 'Last reading' : speed === 0 ? 'Calm' : active ? 'From the ' + direction : 'Unavailable';
+    const short = valid(degrees) ? byId('windDirTextVal').textContent : '';
+    byId('windLong').textContent = word;
+    byId('windShort').textContent = active ? 'From ' + short : speed === 0 && fresh ? 'Calm' + (short ? ' · ' + short : '') : short || '—';
+    byId('windFrom').setAttribute('aria-label', word);
+  }
+
+  // Only the two current temperatures and the linked feels-like value use the
+  // scale palette. The historical lines retain the existing metric colours.
+  function tint(id, value) {
+    if (!valid(value)) return;
+    byId(id).style.color = value < 0 ? '#93caff' : value < 12 ? '#a6d9ed' : value < 22 ? '#c2e2ff'
+      : value < 32 ? '#ffc9c9' : value < 36 ? '#ff9999' : value < 41 ? '#ff8181' : '#ff6f74';
+  }
+  function temperature(id, value, observed, fresh) {
+    const scale = byId(id + 'Scale'), marker = scale.querySelector('.temperature-marker');
+    const label = byId(id + 'Change');
+    const fit = fresh && valid(value) ? window.MooreReadingTrends?.trend(series.find(s => s.metric.id === id), observed) : null;
+    const mode = fit?.direction || 'unknown';
+    marker.hidden = !valid(value);
+    if (valid(value)) marker.style.setProperty('--position', Math.max(0, Math.min(100, (value + 10) / 70 * 100)) + '%');
+    marker.dataset.mode = label.dataset.mode = mode;
+    label.textContent = !valid(value) ? 'Unavailable' : !fresh ? 'Last reading' : !fit ? 'Trend pending'
+      : mode === 'steady' ? 'Steady · 30 min' : (fit.change < 0 ? '−' : '+') + Math.abs(fit.change).toFixed(1) + '° in 30 min';
+    const explanation = !fit ? label.textContent : mode === 'steady' ? 'Steady over 30 minutes' :
+      (fit.change < 0 ? 'Cooling' : 'Warming') + ' by ' + Math.abs(fit.change).toFixed(1) + ' degrees in 30 minutes';
+    label.setAttribute('aria-label', explanation);
+    scale.title = explanation + (valid(value) && (value < -10 || value > 60) ? ' · Outside scale' : '');
+    scale.toggleAttribute('data-missing', !valid(value));
+  }
+
+  // Show a broader range than the reference alert screen so overnight readings
+  // retain a meaningful position. Values above 400 still display numerically.
+  function point(v, radius) {
+    const angle = (154 + Math.min(v, 400) * 232 / 400) * Math.PI / 180;
+    return [74 + Math.cos(angle) * radius, 68 + Math.sin(angle) * radius];
+  }
+  const arc = byId('twlArc');
+  for (const [start, end, colour] of [[0,115,'#ee9992'],[115,140,'#f7bc7f'],[140,220,'#9bd6ab'],[220,400,'#73c7ba']]) {
+    shape(arc, 'path', { d:'M' + point(start,61) + ' A61 61 0 0 1 ' + point(end,61), fill:'none', stroke:colour, 'stroke-width':8 });
+  }
+  for (let v = 0; v <= 400; v += 10) {
+    const [x1,y1] = point(v,54), [x2,y2] = point(v,v % 50 ? 51 : 48);
+    shape(arc,'line',{x1,y1,x2,y2,stroke:'var(--muted)',opacity:v % 50 ? .36 : .9});
+  }
+  function thermal(fresh) {
+    const value = fresh && valid(estimate) && estimate > 0 ? estimate : null;
+    const marker = byId('twlMarker');
+    byId('twlCard').hidden = estimate === undefined;
+    byId('twlValue').textContent = value === null ? '—' : value.toFixed(1);
+    byId('twlStatus').textContent = !fresh ? 'Estimate paused' : value === null ? 'Estimate unavailable' : 'Estimated · current';
+    marker.setAttribute('visibility', value === null ? 'hidden' : 'visible');
+    if (value !== null) {
+      const [x,y] = point(value,61);
+      marker.setAttribute('cx',x);
+      marker.setAttribute('cy',y);
+    }
+  }
+  function history(points) {
+    const plot = byId('twlHistory'), range = byId('twlRange');
+    plot.replaceChildren();
+    const values = Array.isArray(points) ? points.filter(valid) : [];
+    range.hidden = !values.length;
+    byId('twlHistoryLabel').textContent = values.length ? '24 hours · 10 min' : 'History unavailable';
+    if (!values.length) return;
+    const low = Math.min(...values), high = Math.max(...values);
+    const spread = Math.max(5, high - low);
+    range.textContent = '24-hour estimates · ' + low.toFixed(1) + ' to ' + high.toFixed(1) + ' W/m² · ' + values.length + ' of ' + points.length + ' intervals';
+    plot.setAttribute('aria-label', range.textContent);
+    let d = '', end;
+    points.forEach((v,i) => {
+      if (!valid(v)) return;
+      const x = 3 + 294 * i / Math.max(1,points.length - 1), y = 20 - 32 * (v - (high + low) / 2) / spread;
+      d += (valid(points[i-1]) ? 'L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1);
+      if (!valid(points[i-1]) && !valid(points[i+1])) shape(plot,'circle',{cx:x,cy:y,r:1.5,fill:'currentColor'});
+      end = {cx:x,cy:y};
+    });
+    shape(plot, 'path', {d, fill:'none', stroke:'currentColor', 'stroke-width':1.9, 'stroke-linejoin':'round', 'vector-effect':'non-scaling-stroke'});
+    shape(plot, 'circle', {...end, r:2.4, fill:'currentColor'});
+  }
+  function render() {
+    if (!latest) return;
+    clearTimeout(staleTimer);
+    const observed = Date.parse(latest.observedAt), age = Date.now() - observed;
+    const fresh = !current.dataset.fetchError && age >= -90000 && age < 180000;
+    if (fresh) staleTimer = setTimeout(render, 180010 - age);
+    const [speed, degrees, , air] = latest.values, globe = latest.values[28];
+    wind(degrees,speed,fresh);
+    temperature('air',air,observed,fresh);
+    temperature('globe',globe,observed,fresh);
+    tint('tempVal',air);
+    tint('blackGlobeTempVal',globe);
+    tint('feelsLikeVal',Number.parseFloat(byId('feelsLikeVal').textContent));
+    thermal(fresh);
+  }
+  window.addEventListener('weather-reading-update', event => {
+    if (event.reading) {
+      latest = event.reading;
+      estimate = event.twl == null ? undefined : event.twl === 'unavailable' ? null : Number(event.twl);
+    }
+    render();
+  });
+  window.addEventListener('moore-weather-station-trends', event => {
+    series = event.detail.series || [];
+    render();
+    history(event.detail.thermal);
+  });
+  window.addEventListener('moore-weather-trends-unavailable', () => { series = []; render(); history(null); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
+  document.addEventListener('DOMContentLoaded', () => {
+    for (const id of ['airChange','globeChange','windFrom']) {
+      const card = byId(id).closest('.history-card');
+      if (card) card.setAttribute('aria-describedby', card.getAttribute('aria-describedby') + ' ' + id);
+    }
+  });
+})();

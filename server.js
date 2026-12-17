@@ -1291,10 +1291,12 @@ function schedulePolling() {
    ROUTES
    ========================================================= */
 
+const { currentEstimate } = require('./lib/thermal-readings');
 app.get("/weather", (req, res) => {
   res.set("Cache-Control", "no-store");
 
   if (cachedWeatherData) {
+    if (process.env.TWL_PROFILE) res.set('X-TWL-Estimate', currentEstimate(cachedWeatherData));
     return res.status(200).send(cachedWeatherData);
   }
 

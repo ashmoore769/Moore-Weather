@@ -103,6 +103,7 @@ const server = http.createServer((req, res) => {
   if (url.pathname === '/weather') {
     if (currentMode === 'hang') return;
     if (currentMode === 'error') { res.statusCode=503; return res.end('Fixture unavailable'); }
+    if (currentMode === 'fresh' && weatherOffset === 0) res.setHeader('X-TWL-Estimate', '182.5');
     return res.end(currentMode === 'malformed' ? 'broken record' : currentRecord());
   }
   if (url.pathname === '/daily') return res.end(dailyRecord());
@@ -411,6 +412,7 @@ async function currentReadingsLayout(page, state = 'fresh') {
 }
 async function assertCurrentReadingsLayout(page, state) {
   await page.waitForFunction(() => document.querySelectorAll('.layout-primary .current-reading-card .history-spark > svg').length === 10);
+  if (state === 'fresh') await instrumentLayout(page);
   const cards = await page.evaluate(() => {
     const valueIds = ['tempVal', 'blackGlobeTempVal', 'humidityVal', 'rainSince9Val', 'windSpeedVal',
       'windDirDegVal', 'solarRadVal', 'pressureVal', 'dewPointVal', 'evapRateVal'];
@@ -471,6 +473,46 @@ async function assertCurrentReadingsLayout(page, state) {
     assert.ok(Math.abs(a.plot.bottom - b.plot.bottom) <= 1 && Math.abs(a.box.bottom - b.box.bottom) <= 1,
       state + ': neighbouring cards and graphs finish together');
   }
+}
+async function instrumentLayout(page) {
+  await page.locator('#twlCard').waitFor({ state: 'visible' });
+  assert.equal((await page.locator('#twlValue').textContent()).trim(), '182.5');
+  assert.equal(await page.locator('#windCompass #windNeedle').count(), 1);
+  const issues = await page.evaluate(() => {
+    const errors = [];
+    const check = (node, parent, name) => {
+      const r = node.getBoundingClientRect(), box = parent.getBoundingClientRect();
+      if (!r.width || !r.height || r.left < box.left - 1 || r.right > box.right + 1 ||
+          r.top < box.top - 1 || r.bottom > box.bottom + 1 ||
+          (node.clientWidth && node.scrollWidth > node.clientWidth + 1)) errors.push(name + ' clipped or missing');
+      return r;
+    };
+    for (const id of ['airScale', 'globeScale']) {
+      const scale = document.getElementById(id), card = scale.closest('.current-reading-card');
+      const track = check(scale.querySelector('.temperature-track'), card, id + ' track');
+      const marker = check(scale.querySelector('.temperature-marker'), card, id + ' marker');
+      const centre = marker.left + marker.width / 2;
+      if (centre < track.left - 1 || centre > track.right + 1 ||
+          marker.bottom < track.top || marker.top > track.bottom) errors.push(id + ' marker outside track');
+      // The fixture history ends on the hour, so the 30-minute change may be unavailable.
+      const change = scale.querySelector('.temperature-change');
+      if (change.textContent.trim() && change.getClientRects().length) check(change, card, id + ' change');
+    }
+    const compass = document.getElementById('windCompass');
+    const dial = check(compass, compass.closest('.current-reading-card'), 'Wind compass');
+    for (const id of ['windDirDegVal', 'windDirDegValUnit']) {
+      const text = document.createRange();
+      text.selectNodeContents(document.getElementById(id));
+      for (const r of text.getClientRects()) {
+        if (r.right > dial.left + 1 && r.left < dial.right - 1 &&
+            r.bottom > dial.top + 1 && r.top < dial.bottom - 1) errors.push('Wind compass overlaps ' + id);
+      }
+    }
+    check(document.getElementById('twlCard'), document.querySelector('.layout-primary'), 'TWL card');
+    if (document.documentElement.scrollWidth > innerWidth + 1) errors.push('Page overflows horizontally');
+    return errors;
+  });
+  assert.deepEqual(issues, [], 'Current instruments at ' + page.viewportSize().width + 'px');
 }
 async function navigation(page, width) {
   const nav = page.locator('.dashboard-tabs');

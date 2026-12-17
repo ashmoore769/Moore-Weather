@@ -1,0 +1,99 @@
+/* Retain both columns and the aligned history plots at every card width. */
+.temperature-scale, .bearing-body, .thermal-card { container-type:inline-size; }
+.temperature-scale { margin-top:auto; padding-top:16px; }
+.temperature-track {
+  height:7px; border-radius:7px; position:relative; margin-inline:2px;
+  background:linear-gradient(90deg,#a6d9ed 0%,#cbe5e6 20%,#f7efcf 43%,#ffe6b4 60%,#ffd29c 80%,#ffcc9e 85.714%,#ffa087 100%);
+}
+.temperature-marker {
+  position:absolute; top:50%; left:clamp(5px,var(--position),100% - 5px); transform:translate(-50%,-50%);
+  width:27px; height:21px; border-radius:12px; background:var(--text); color:var(--surface);
+  display:grid; place-items:center; box-shadow:0 0 0 2px var(--surface),0 2px 4px #16293e36;
+}
+.temperature-marker[hidden], .thermal-card[hidden] { display:none; }
+.temperature-marker svg { width:17px; height:16px; fill:none; stroke:currentColor; stroke-width:2.5; stroke-linecap:round; stroke-linejoin:round; }
+.temperature-marker[data-mode="cooling"] svg { transform:rotate(180deg); }
+.temperature-marker:is([data-mode="steady"],[data-mode="unknown"]) { height:16px; width:16px; }
+.temperature-marker:is([data-mode="steady"],[data-mode="unknown"]) svg { display:none; }
+.temperature-marker[data-mode="steady"]::after { content:""; width:6px; height:6px; border-radius:50%; background:currentColor; }
+.temperature-marker[data-mode="unknown"] { background:var(--surface); box-shadow:inset 0 0 0 2px var(--text),0 0 0 1px var(--surface); }
+.temperature-caption { display:flex; align-items:baseline; justify-content:space-between; gap:2px; margin-top:10px; color:var(--muted); font-size:11px; font-weight:500; line-height:16px; font-variant-numeric:tabular-nums; }
+.temperature-change { color:var(--text); text-align:center; font-size:12px; font-weight:600; }
+.temperature-change[data-mode="unknown"] { color:var(--muted); font-weight:500; }
+@container (max-width:195px) {
+  .temperature-marker { width:22px; height:18px; }
+  .temperature-marker svg { width:14px; }
+  .temperature-caption, .temperature-change { font-size:10px; }
+}
+@container (max-width:144px) {
+  .temperature-caption > span[aria-hidden] { display:none; }
+  .temperature-caption { justify-content:center; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .temperature-marker { transition:left .35s ease; }
+  #windNeedle { transition:transform .35s ease; }
+}
+.bearing-body { position:relative; }
+#windCompass { display:block; width:82px; height:82px; color:var(--muted); position:absolute; right:0; top:-17px; pointer-events:none; }
+#windCompass text { font-size:11.5px; font-weight:650; text-anchor:middle; fill:currentColor; }
+#windCompass[data-inactive] { opacity:.55; }
+#windNeedle { transform-origin:44px 44px; }
+#windFrom { max-width:calc(100% - 84px); }
+@container (max-width:248px) {
+  #windCompass { top:0; width:63px; height:63px; }
+  #windCompass text { font-size:13px; }
+  #windFrom { max-width:calc(100% - 65px); }
+}
+@container (max-width:208px) {
+  #windCompass { width:54px; height:54px; top:5px; }
+  .bearing-body .subtle { display:none; }
+  #windFrom { max-width:calc(100% - 55px); font-size:10px; }
+}
+@container (max-width:159px) {
+  #windCompass { width:46px; height:46px; top:8px; }
+  #windFrom { max-width:calc(100% - 46px); }
+}
+@container (max-width:141px) {
+  #windCompass { width:39px; height:39px; top:9px; }
+  #windFrom { max-width:calc(100% - 39px); }
+}
+@container (max-width:120px) {
+  #windCompass { width:35px; height:35px; top:9px; }
+}
+.thermal-card {
+  margin-top:10px; border:1px solid var(--border); border-top:2px solid #7cb3bc;
+  border-radius:12px; background:var(--surface); color:var(--text); font-variant-numeric:tabular-nums;
+}
+.thermal-card summary {
+  display:grid; grid-template-columns:clamp(105px,28cqi,139px) minmax(0,1fr); align-items:center;
+  gap:clamp(12px,4cqi,26px); cursor:pointer; padding:10px 14px 10px 12px; border-radius:11px; list-style:none;
+}
+.thermal-card summary::-webkit-details-marker { display:none; }
+.thermal-card summary:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.thermal-card:hover { border-color:var(--accent); }
+.thermal-gauge { display:grid; position:relative; }
+.thermal-gauge svg { display:block; width:100%; }
+.thermal-gauge text { fill:var(--muted); text-anchor:middle; font-size:12px; font-weight:600; }
+.thermal-number { position:absolute; inset:33% 0 auto; text-align:center; color:var(--muted); font-size:11px; font-weight:600; }
+.thermal-number strong { display:block; color:var(--text); font-size:clamp(20px,5cqi,26px); letter-spacing:-.75px; line-height:1.22; }
+.thermal-copy { display:grid; min-width:0; color:var(--muted); font-size:10px; font-weight:600; line-height:1.45; }
+.thermal-title { display:flex; align-items:center; justify-content:space-between; font-size:11px; line-height:17px; font-weight:800; letter-spacing:.55px; text-transform:uppercase; }
+.thermal-title svg { width:15px; height:15px; flex:none; fill:none; stroke:currentColor; stroke-width:1.7; }
+.thermal-card[open] .thermal-title svg { transform:rotate(180deg); }
+#twlStatus { color:var(--text); font-size:12px; }
+#twlHistory { width:100%; height:38px; margin:4px 0; color:#8fc8cc; }
+.thermal-notes { padding:0 14px 10px; font-size:12px; line-height:1.45; color:var(--muted); }
+.thermal-notes p { margin:0 0 6px; }
+#twlRange { color:var(--text); font-weight:600; }
+@container (max-width:384px) {
+  .thermal-card summary { padding:9px; gap:10px; grid-template-columns:100px minmax(0,1fr); }
+  .thermal-title { font-size:9px; letter-spacing:.35px; }
+  #twlStatus { font-size:11px; }
+  #twlHistory { height:32px; }
+}
+#windShort { display:none; }
+@container (max-width:248px) {
+  #windLong { display:none; }
+  #windShort { display:inline; }
+}
+.temperature-scale[data-missing] .temperature-track { background:var(--border-strong); }
