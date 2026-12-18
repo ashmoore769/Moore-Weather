@@ -8,7 +8,7 @@ const net = require('node:net');
 const zlib = require('node:zlib');
 const { DatabaseSync } = require('node:sqlite');
 const { createPersistence } = require('../lib/weather-persistence');
-const { readRecent, createHistoryCollector } = require('../lib/weather-history-collector');
+const { FEEDS, readRecent, createHistoryCollector } = require('../lib/weather-history-collector');
 const { createBackup } = require('../tools/backup-weather-database');
 const layout = require('../config/station-layout.json');
 const logger = { info() {}, error() {} };
@@ -28,6 +28,29 @@ test('bounded collector validates completion, preserves overlapping history and 
   assert.throws(() => p.recordHistory('mem3', reply([row('12:10:00'), '2026/10/11,12:20:00,1'])), /field count/);
   const read = new DatabaseSync(db, { readOnly: true });
   assert.equal(read.prepare('SELECT COUNT(*) AS n FROM records').get().n, 4); read.close();
+});
+
+test('shorter MEM4 polls overlap during continuous rain and retain the original archive', t => {
+  const p = createPersistence({ WEATHER_DB_PATH: ':memory:' }, logger, { now: () => Date.parse('2026-10-11T08:00:00Z') });
+  t.after(() => p.close());
+  // One event every minute, even though actual rain can be intermittent.
+  const rows = Array.from({ length: 326 }, (_, minute) => {
+    const time = new Date(Date.UTC(2026, 9, 11, 10, minute)).toISOString().slice(11, 19);
+    return '2026/10/11,' + time + ',0.2';
+  });
+  const batch = (size, events) => 'MEM 4 LAST ' + size + '\r\n' + events.join('\r\n') + '\r\n\\END OF DATA\r\n> ';
+  const initial = batch(8, rows.slice(0, 320));
+  const recent = batch(4, rows.slice(-160));
+  assert.ok(Buffer.byteLength(recent) <= 4096);
+  assert.equal(p.recordHistory('mem4', initial).inserted, 320);
+  assert.throws(() => p.recordHistory('mem4', recent.split('\\END')[0]), /incomplete/);
+  const next = p.recordHistory('mem4', recent);
+  assert.equal(next.received, 160);
+  assert.equal(next.inserted, 6);
+  assert.equal(next.storedThrough, '2026-10-11T05:25:00.000Z');
+  assert.equal(p.recordHistory('mem4', recent).inserted, 0);
+  assert.equal(p.recordHistory('mem4', batch(4, [])).received, 0);
+  assert.equal(p.recordHistory('mem4', batch(4, rows.slice(0, 1))).inserted, 0);
 });
 
 test('collector staggers requests, avoids concurrent ticks and backs off after errors', async () => {
@@ -66,7 +89,12 @@ test('socket transfer sends a kilobyte-bounded command and rejects partial or ov
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve)); t.after(() => server.close());
   const options = { host: '127.0.0.1', port: server.address().port, stream: 'mem3', kilobytes: 8, timeoutMs: 1000 };
   assert.match(await readRecent(options), /END OF DATA/); assert.equal(commands[0], 'MEM 3 LAST 8\r\n');
-  mode = 'partial'; await assert.rejects(readRecent(options), /completion; \d+ bytes received/);
+  assert.deepEqual(FEEDS.map(f => [f.stream, f.minutes, f.kilobytes]),
+    [['mem3', 10, 8], ['mem2', 60, 8], ['mem4', 5, 4], ['mem1', 360, 4]]);
+  const rain = { ...options, ...FEEDS.find(f => f.stream === 'mem4') };
+  mode = 'partial'; await assert.rejects(readRecent(rain), /before completion/);
+  assert.equal(commands[1], 'MEM 4 LAST 4\r\n');
+  await assert.rejects(readRecent(options), /completion; \d+ bytes received/);
   mode = 'large'; await assert.rejects(readRecent({ ...options, maxBytes: 100 }), /byte limit/);
   mode = 'timeout'; await assert.rejects(readRecent({ ...options, timeoutMs: 250 }), /time limit; 7 bytes received/);
   assert.throws(() => readRecent({ ...options, kilobytes: 999 }), /Invalid bounded/);

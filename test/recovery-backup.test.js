@@ -63,6 +63,55 @@ test('recovery fits one logical snapshot and compressed output without staging a
   finally { restored.close(); }
 });
 
+function constrainedRecovery(t) {
+  const { directory, env, databases } = fixture(t);
+  const source = databases[0], payload = crypto.randomBytes(3 * 1024 * 1024);
+  source.exec('PRAGMA wal_autocheckpoint=0; CREATE TABLE mixed(id INTEGER PRIMARY KEY, payload BLOB, padding BLOB)');
+  source.prepare('INSERT INTO mixed VALUES(1,?,zeroblob(8388608))').run(payload);
+  const logical = source.prepare('PRAGMA page_count').get().page_count * source.prepare('PRAGMA page_size').get().page_size;
+  const usable = logical + 1280 * 1024;
+  const disk = limitedBackupDisk(t, env.WEATHER_BACKUP_DIR, usable);
+  return { directory, env, source, payload, logical, usable, disk };
+}
+
+test('a large mixed snapshot and its gzip fit the reserve only by reusing consumed scratch space', async t => {
+  const { directory, env, payload, logical, usable, disk } = constrainedRecovery(t);
+  const main = fs.readFileSync(env.WEATHER_DB_PATH), wal = fs.readFileSync(env.WEATHER_DB_PATH + '-wal');
+  const result = await createRecoveryBundle({ env });
+  assert.ok(result.bytes > 3 * 1024 * 1024);
+  assert.ok(result.bytes + logical > usable, 'the ordinary simultaneous snapshot and gzip would not fit');
+  assert.ok(disk.peak() <= usable);
+  assert.deepEqual(fs.readFileSync(env.WEATHER_DB_PATH), main);
+  assert.deepEqual(fs.readFileSync(env.WEATHER_DB_PATH + '-wal'), wal);
+  const bundle = path.join(env.WEATHER_BACKUP_DIR, result.file), destination = path.join(directory, 'restored');
+  await verifyEnvelope(bundle, env.MOORE_AUTH_COOKIE_SECRET);
+  const restored = await restoreRecoveryBundle(bundle, destination, { secret: env.MOORE_AUTH_COOKIE_SECRET });
+  assert.deepEqual(restored.databases, ['weather.sqlite', 'station-alerts.sqlite', 'access-requests.sqlite']);
+  const db = new DatabaseSync(path.join(destination, 'weather.sqlite'), { readOnly: true });
+  try {
+    const row = db.prepare('SELECT payload, length(padding) AS size FROM mixed').get();
+    assert.equal(row.size, 8388608);
+    assert.deepEqual(Buffer.from(row.payload), payload);
+  } finally { db.close(); }
+  assert.deepEqual(fs.readdirSync(env.WEATHER_BACKUP_DIR), [result.file]);
+});
+
+test('silent corruption of a reused scratch file fails closed and leaves prior backups and live data intact', async t => {
+  const { env, source, payload } = constrainedRecovery(t);
+  fs.mkdirSync(env.WEATHER_BACKUP_DIR);
+  const previous = path.join(env.WEATHER_BACKUP_DIR, 'prior.mwb');
+  fs.writeFileSync(previous, 'preserve');
+  const truncate = fs.ftruncateSync;
+  t.mock.method(fs, 'ftruncateSync', (fd, length) => {
+    truncate(fd, length);
+    fs.writeSync(fd, Buffer.from([0]), 0, 1, 0); // Corrupt the gzip magic after the stream finishes.
+  });
+  await assert.rejects(createRecoveryBundle({ env }), /Recovery compression checksum mismatch/);
+  assert.deepEqual(fs.readdirSync(env.WEATHER_BACKUP_DIR), ['prior.mwb']);
+  assert.equal(fs.readFileSync(previous, 'utf8'), 'preserve');
+  assert.deepEqual(Buffer.from(source.prepare('SELECT payload FROM mixed').get().payload), payload);
+});
+
 test('incompressible output cannot consume the disk reserve or replace a completed checkpoint', async t => {
   const { env, databases } = fixture(t);
   const checkpoint = await createRecoveryBundle({ env, checkpoint: true });

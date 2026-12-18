@@ -65,11 +65,19 @@ async function download({ now = Date.now, wait = delay } = {}) {
       const deployed = await health.json();
       if (deployed?.status !== 'ok' || deployed.commit !== expectedCommit) throw new Error('Waiting for the workflow app version to finish deploying');
       const response = await fetch(BASE + '/internal/backups/export', {
-        headers: { Authorization: 'Bearer ' + await identityToken() },
+        headers: { Authorization: 'Bearer ' + await identityToken(), Prefer: 'respond-async' },
         signal: AbortSignal.timeout(Math.min(20 * 60000, deadline - now())), redirect: 'error'
       });
+      if (response.status === 202) {
+        await response.body?.cancel();
+        throw new Error('Recovery preparation is still in progress');
+      }
       if (!response.ok) {
         await response.body?.cancel();
+        if (response.status === 503 && response.headers.get('x-backup-preparation') === 'failed') {
+          lastError = new Error('Recovery preparation failed. Check the server backup log before retrying.');
+          break;
+        }
         throw new Error('Recovery export returned HTTP ' + response.status);
       }
       const expected = response.headers.get('x-backup-sha256');
