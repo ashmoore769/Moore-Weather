@@ -136,7 +136,7 @@ test('workflow polls with fresh credentials, stops on worker failure and retains
         else await assert.rejects(promise, process.env.SCENARIO === 'failed' ? /preparation failed/ : /in progress/);
         assert.equal(checks, polls);
         assert.equal(identities, polls);
-        assert.equal(polls, process.env.SCENARIO === 'timeout' ? 50 : 3);
+        assert.equal(polls, process.env.SCENARIO === 'timeout' ? 68 : 3);
       })().catch(error => { console.error(error.message); process.exitCode = 1; });`;
     const child = spawnSync(process.execPath, ['-e', script], { cwd: directory, encoding: 'utf8', timeout: 10000,
       env: { GITHUB_SHA: 'a'.repeat(40), SCENARIO: scenario,

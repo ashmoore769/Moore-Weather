@@ -49,7 +49,9 @@ async function download({ now = Date.now, wait = delay } = {}) {
   if (typeof expectedCommit !== 'string' || expectedCommit.length !== 40 || !/^[a-f0-9]{40}$/.test(expectedCommit)) {
     throw new Error('Backup workflow deployment commit is invalid');
   }
-  const deadline = now() + 25 * 60000;
+  // Allow deployment and the 30-minute worker, then leave six minutes of
+  // the 40-minute job for release storage, verification and acknowledgment.
+  const deadline = now() + 34 * 60000;
   fs.mkdirSync(path.dirname(OUTPUT), { recursive: true, mode: 0o700 });
   let lastError;
   while (now() < deadline) {

@@ -254,7 +254,7 @@ test('backup waits for the intended Render commit before requesting identity or 
           assert.equal(error,undefined);assert.equal(checks,2);assert.equal(waits,1);assert.equal(identities,1);assert.equal(exports,1);
         }else{
           assert.ok(error);assert.equal(identities,0);assert.equal(exports,0);
-          if(${JSON.stringify(scenario)}==='superseded'){assert.equal(checks,50);assert.equal(waits,49);assert.match(error.message,/finish deploying/);}
+          if(${JSON.stringify(scenario)}==='superseded'){assert.equal(checks,68);assert.equal(waits,67);assert.match(error.message,/finish deploying/);}
           else {assert.equal(checks,0);assert.match(error.message,/commit is invalid/);}
         }
       })().catch(error=>{console.error(error.message);process.exitCode=1;});`;

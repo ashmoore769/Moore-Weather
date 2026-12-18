@@ -25,6 +25,23 @@ function fixture(t) {
   return { directory, env, databases };
 }
 
+test('real worker reports each verification stage without leaking paths or disrupting the result', async t => {
+  const { env } = fixture(t);
+  const progress = [];
+  const scheduler = createBackupScheduler(env, { status: () => ({ ready: true }) },
+    { info: line => progress.push(line), error: line => progress.push(line) });
+  t.after(() => scheduler.close());
+  const result = await scheduler.run();
+  assert.equal(result?.verified, true);
+  assert.equal(result.databases.length, 3);
+  const expected = [1, 2, 3].flatMap(i =>
+    ['snapshot', 'integrity', 'foreign keys', 'hash', 'compress'].map(stage => stage + ' ' + i));
+  expected.push('encrypt', 'authenticate', 'publish');
+  assert.deepEqual(progress.filter(line => line.startsWith('[DATABASE] Recovery stage ')).map(line =>
+    line.replace(/^\[DATABASE\] Recovery stage /, '').replace(/ at \d+s$/, '')), expected);
+  assert.ok(!progress.some(line => line.includes(env.WEATHER_DB_PATH) || line.includes(env.MOORE_AUTH_COOKIE_SECRET)));
+});
+
 function directoryBytes(directory) {
   if (!fs.existsSync(directory)) return 0;
   return fs.readdirSync(directory, { withFileTypes: true }).reduce((sum, entry) => {

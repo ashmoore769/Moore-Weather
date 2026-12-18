@@ -8,6 +8,9 @@ process.on('exit', () => {
 });
 process.once('SIGTERM', () => process.exit(143));
 process.once('SIGINT', () => process.exit(130));
-createRecoveryBundle({ checkpoint: process.argv.includes('--checkpoint') }).then(result => {
+createRecoveryBundle({
+  checkpoint: process.argv.includes('--checkpoint'),
+  onStage: stage => { if (process.connected) process.send(stage); }
+}).then(result => {
   console.log(JSON.stringify(result));
 }).catch(error => { console.error(error.message); process.exitCode = 1; });
