@@ -150,7 +150,11 @@ html:not([data-theme="dark"]) .dew-label { color:#176396; }
   .dew-track { top:10px; gap:8px; font-size:11px; }
 }
 
-/* Keep all three evaporation decimals and the complete rate unit on narrow phones. */
-@media (max-width:340px) {
-  .evap-stat .current-reading-value { font-size:23px; }
+/* Keep all three decimals and the unit at the same size as neighbouring readings. */
+@media (max-width:375px) {
+  .evap-stat .current-reading-value { margin-inline:-2px -5px; letter-spacing:-1.6px; }
+}
+/* The rain totals caption wraps before the other ten-minute captions. */
+@media (min-width:360px) and (max-width:389px) {
+  .current-reading-card .history-spark-caption { min-height:28px; }
 }
