@@ -106,3 +106,20 @@ test('no replay is created for empty, unsupported or exclusively estimated serie
     assert.equal(timeline(input, 24), null);
   }
 });
+
+test('opens on the last recorded interval when the next scheduled sample is pending', () => {
+  const air = { metric: { id: 'air' }, intervalSeconds: 600,
+    points: [{ t: 600000, value: 18 }, { t: 1200000, value: null }] };
+  const frame = timeline([air], 3);
+  assert.equal(frame.rows[frame.latest].t, 600000);
+  assert.equal(frame.end, 1200000);
+  assert.equal(frame.rows.at(-1).air, undefined);
+});
+
+test('a rejected ten-minute rainfall value does not displace measured hourly rain', () => {
+  const rain = (intervalSeconds, value) => ({ metric: { id: 'rain' }, intervalSeconds,
+    points: [{ t: 3600000, value }] });
+  const frame = timeline([rain(600, -1), rain(3600, 2)], 3);
+  assert.equal(frame.interval, 3600000);
+  assert.equal(frame.rows.at(-1).rain, 2);
+});

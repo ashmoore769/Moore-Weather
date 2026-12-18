@@ -172,20 +172,22 @@
 .solar-visually-hidden { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
 @media(max-width:900px) {
  .solar-card { padding:14px; --solar-panel-height:360px; }
- .solar-header { margin-bottom:12px; }
+ .solar-header { margin-bottom:9px; }
  .solar-header .section-title { font-size:16px; }
  .solar-title-icon { width:19px; height:19px; }
- .solar-layout { grid-template-columns:minmax(0,1fr); gap:15px; }
+ .solar-layout { grid-template-columns:minmax(0,1fr); gap:10px; }
  .solar-workspace { padding:0; border-left:0; }
  .solar-hero { padding:9px 11px; gap:7px 9px; }
  .solar-hero h3 { font-size:18px; }
  .solar-headroom strong { font-size:31px; }
- .solar-main { margin:9px 0; row-gap:3px; }
+ .solar-main { margin:7px 0; row-gap:2px; }
  .solar-diagram { --radius:15px; }
  .solar-reading strong { font-size:22px; }
- .solar-today { padding-top:10px; }
- .solar-subheading { margin-bottom:8px; }
- .solar-day-grid { gap:9px 16px; }
+ .solar-today { padding-top:7px; }
+ .solar-today .solar-note { margin-top:5px; }
+ .solar-subheading { margin-bottom:5px; }
+ .solar-day-grid { gap:6px 16px; }
+ .solar-day-metric { row-gap:2px; }
  .solar-view-tabs { margin-bottom:5px; }
  .solar-view-tabs button { flex:1; }
  .solar-panel.solar-history { grid-template-rows:44px 20px minmax(110px,1fr) 16px 40px 28px 46px 18px; }
@@ -199,7 +201,7 @@
  .solar-observed { font-size:10px; }
  .solar-header .section-title { gap:5px; }
  .solar-reading strong { font-size:21px; }
- .solar-day-grid { gap:9px 12px; }
+ .solar-day-grid { gap:6px 12px; }
  .solar-day-metric > strong { font-size:18px; }
  .solar-net > strong { font-size:22px; }
  .solar-chart-legend { gap:5px 7px; }

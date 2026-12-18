@@ -33,7 +33,10 @@
       row.total = count ? total : null;
       row.partial = missing > 0;
     }
-    return { rows, interval, start, end };
+    // A scheduled interval can appear before its first reading has landed.
+    // Keep the gap on the graph but open the replay on the last observation.
+    const latest = rows.findLastIndex(r => ids.some(id => finite(r[id])));
+    return { rows, interval, start, end, latest };
   }
 
   if (typeof module !== 'undefined' && module.exports) {
@@ -157,7 +160,10 @@
     });
     const rain = cells[cells.length - 1];
     rain.querySelector('strong').textContent = number(row.total, ' mm');
-    rain.lastElementChild.textContent = row.partial ? (row.total === null ? 'No data' : 'Partial sum') : 'Since ' + time(start);
+    rain.lastElementChild.textContent = row.partial ? (row.total === null ? 'No data' : 'Partial sum') :
+      'Since ' + day.format(start) + ' · ' + time(start);
+    rain.lastElementChild.title = 'Rain recorded from ' + day.format(start) + ', ' + time(start) + ' AEST' +
+      (row.partial ? ' (some intervals unavailable)' : '');
     $('Rain').textContent = number(row.rain, ' mm');
     $('RH').textContent = number(row.humidity, '%');
     $('Gust').textContent = number(row.gust, ' km/h');
@@ -166,8 +172,8 @@
     paintCursor();
   }
 
-  function rebuild(goLatest = false) {
-    const t = !goLatest && frame && index < frame.rows.length - 1 ? frame.rows[index]?.t : null;
+  function rebuild() {
+    const t = frame && index !== frame.latest && index < frame.rows.length - 1 ? frame.rows[index]?.t : null;
     frame = timeline(raw, hours);
     $('Body').hidden = $('Note').hidden = !frame;
     $('Status').hidden = false;
@@ -177,8 +183,8 @@
       return;
     }
     const { rows, end, interval } = frame;
-    const last = rows.findLast(r => ids.some(id => finite(r[id])));
-    const delayed = lastFailed || Date.now() - end > interval * 2 || last?.t !== end;
+    const last = rows[frame.latest];
+    const delayed = lastFailed || Date.now() - end > interval * 2 || !last || end - last.t > interval;
     $('Status').hidden = !delayed;
     $('Status').textContent = delayed ? last ? 'Last recorded interval ends ' + day.format(last.t) + ', ' + time(last.t) + ' AEST. Updates delayed.' : 'No readings in this time window.' : '';
     const labels = mode === 'air' ? ['Air temp', 'Black globe'] : names;
@@ -187,11 +193,11 @@
     $('Interval').textContent = interval === HOUR ? '1 h rain' : '10 min rain';
     const gaps = rows.some(r => !finite(r.rain));
     $('Note').textContent = 'Drag to inspect · ' + (mode === 'air' ? 'Temperature change' : 'Moisture change in percentage points') +
-      ' from ' + time(rows[0].t) + ' · Rain bars per ' + (interval === HOUR ? 'hour' : '10 min') + (gaps ? ' · Grey marks show missing rain data' : '');
+      ' from ' + day.format(rows[0].t) + ', ' + time(rows[0].t) + ' · Rain bars per ' + (interval === HOUR ? 'hour' : '10 min') + (gaps ? ' · Grey marks show missing rain data' : '');
     slider.max = rows.length - 1;
     const previous = rows.findIndex(r => r.t === t);
     geometry = null;
-    show(previous < 0 ? rows.length - 1 : previous);
+    show(previous >= 0 ? previous : frame.latest >= 0 ? frame.latest : rows.length - 1);
     paintPlot();
   }
 

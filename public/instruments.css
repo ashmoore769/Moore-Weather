@@ -116,7 +116,7 @@
   display:flex; align-items:center; justify-content:space-between; gap:3px;
   margin-top:4px; min-width:0; font-variant-numeric:tabular-nums;
 }
-.current-reading-card .instrument-row .current-reading-detail { margin:0; min-width:0; }
+.current-reading-card .instrument-row .current-reading-detail { margin:0; min-width:0; text-wrap:balance; }
 .reading-dial {
   width:clamp(45px,40cqi,60px); flex:none; color:var(--muted);
   line-height:1;
@@ -148,4 +148,9 @@ html:not([data-theme="dark"]) .dew-label { color:#176396; }
   .instrument-row { min-height:16px; padding-right:81px; }
   .reading-dial { position:absolute; top:3px; right:0; width:76px; }
   .dew-track { top:10px; gap:8px; font-size:11px; }
+}
+
+/* Keep all three evaporation decimals and the complete rate unit on narrow phones. */
+@media (max-width:340px) {
+  .evap-stat .current-reading-value { font-size:23px; }
 }
