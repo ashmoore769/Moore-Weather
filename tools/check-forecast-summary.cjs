@@ -60,9 +60,9 @@ async function checkLayout(page, width) {
       return { text: element.textContent, left: box.left, right: box.right };
     }).sort((a, b) => a.left - b.left);
     return { left: rect.left, right: rect.right, height: rect.height, width: document.documentElement.scrollWidth,
-      nextCard: card.nextElementSibling?.id, children, timeLabels };
+      following: [card.nextElementSibling?.id, card.nextElementSibling?.nextElementSibling?.id], children, timeLabels };
   });
-  assert.equal(layout.nextCard, 'localWater', 'forecast is followed by local water before the grouped power cards');
+  assert.deepEqual(layout.following, ['stationReplay', 'localWater'], 'forecast, observed rain replay and local water stay together before power cards');
   assert.ok(layout.left >= 0 && layout.right <= width + 1 && layout.width <= width + 1, JSON.stringify(layout));
   for (const child of layout.children) {
     assert.ok(child.left >= layout.left - 1 && child.right <= layout.right + 1 && child.scroll <= child.width + 1,

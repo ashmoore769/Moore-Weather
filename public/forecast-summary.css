@@ -106,3 +106,15 @@
   .forecast-summary-temperature-line,.forecast-summary-temperature-selected { stroke:CanvasText; }
   .forecast-summary-temperature-axis { fill:CanvasText; }
 }
+
+/* Portrait may be active on a desktop. Stack the plot whenever the card
+   itself is narrow, including landscape views on small tablets. */
+.forecast-summary { container:forecast-overview / inline-size; }
+@container forecast-overview (max-width:830px) {
+  .forecast-summary-layout { grid-template-columns:minmax(0,1fr); gap:9px; }
+  .forecast-summary-hourly { padding-left:0; border-left:0; }
+}
+@media (max-width:340px) {
+  .forecast-summary-metrics { grid-template-columns:1fr 1.1fr 1fr; gap:5px; }
+  .forecast-summary-metrics > div + div { padding-left:5px; }
+}

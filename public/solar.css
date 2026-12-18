@@ -224,3 +224,13 @@
  .solar-ranges button { min-width:47px; padding:6px; }
 }
 @media(prefers-reduced-motion:reduce) { .solar-card *, .solar-card *::before,.solar-card *::after { scroll-behavior:auto !important; transition:none !important; animation:none !important; } }
+
+/* Portrait can also be selected on a wide display. The card is only 560px
+   across there, so keep the chart below the readings just like on a tablet. */
+@media (min-width:901px) {
+  body.layout-portrait .solar-layout { grid-template-columns:minmax(0,1fr); gap:15px; }
+  body.layout-portrait .solar-workspace { padding:0; border-left:0; }
+  body.layout-portrait .solar-view-tabs button { flex:1; }
+  body.layout-portrait .solar-chart-footer { justify-content:center; }
+  body.layout-portrait #solarChartNavigationHint { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+}
