@@ -29,9 +29,45 @@
 .solar-coverage > strong { color:var(--text); font-size:11px; font-weight:650; font-variant-numeric:tabular-nums; }
 .solar-coverage-track { flex:1; height:5px; overflow:hidden; border-radius:20px; background:color-mix(in srgb,var(--muted) 15%,var(--surface)); }
 .solar-coverage-track > span { display:block; width:0; height:100%; background:var(--green); border-radius:inherit; }
-.solar-main { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin:14px 0; }
+.solar-main { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); row-gap:5px; margin:12px 0; }
 .solar-reading,.solar-flow { display:flex; flex-direction:column; gap:4px; min-width:0; }
-.solar-main .solar-reading + .solar-reading { padding-left:12px; border-left:1px solid var(--border); }
+.solar-main .solar-reading { align-items:center; text-align:center; gap:2px; }
+.solar-main .solar-dot { display:none; }
+.solar-diagram {
+ --radius:17px;
+ display:grid; grid-column:1/-1; align-items:center; gap:4px;
+ grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr) auto;
+ margin-inline:calc(100% / 6 - var(--radius)); color:var(--muted);
+}
+.solar-diagram svg {
+ width:calc(2 * var(--radius)); height:calc(2 * var(--radius)); padding:5px;
+ border-radius:50%; border:1px solid color-mix(in srgb,currentColor 25%,var(--surface));
+ background:color-mix(in srgb,currentColor 9%,var(--surface));
+ fill:none; stroke:currentColor; stroke-width:1.65; stroke-linejoin:round; stroke-linecap:round;
+}
+.solar-link { position:relative; border-top:2px dashed var(--border); }
+.solar-main[data-solar="producing"] :is(.solar-source,.solar-supply),
+.solar-main[data-grid="export"] :is(.solar-exchange,.solar-grid) { color:var(--green); }
+.solar-main[data-grid="import"] :is(.solar-exchange,.solar-grid) { color:var(--amber); }
+.solar-main[data-solar="producing"] .solar-house,
+.solar-main[data-grid="import"] .solar-house { color:var(--solar-home); }
+.solar-main[data-solar="producing"] .solar-supply,
+.solar-main:is([data-grid="import"],[data-grid="export"]) .solar-exchange {
+ border-top:0; border-radius:3px; height:3px;
+ background:color-mix(in srgb,currentColor 34%,var(--surface));
+}
+.solar-main[data-solar="producing"] .solar-supply::after,
+.solar-main:is([data-grid="import"],[data-grid="export"]) .solar-exchange::after {
+ content:""; position:absolute; width:10px; height:12px; top:50%; left:50%;
+ background:currentColor; clip-path:polygon(0 0,100% 50%,0 100%,23% 50%);
+ transform:translate(-50%,-50%); animation:solar-transfer 2.6s ease-in-out -1.3s infinite;
+}
+.solar-main[data-grid="import"] .solar-exchange::after { transform:translate(-50%,-50%) rotate(180deg); animation-direction:reverse; }
+@keyframes solar-transfer {
+ 0% { left:5px; opacity:0; }
+ 16%,84% { opacity:1; }
+ 100% { left:calc(100% - 5px); opacity:0; }
+}
 .solar-label { color:var(--muted); font-size:11px; line-height:1.4; }
 .solar-reading strong { color:var(--text); font-size:23px; font-weight:650; line-height:1.2; letter-spacing:-.6px; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
 /* Live numeric guidance only; chart traces and their legend retain fixed colours. */
@@ -144,8 +180,8 @@
  .solar-hero { padding:9px 11px; gap:7px 9px; }
  .solar-hero h3 { font-size:18px; }
  .solar-headroom strong { font-size:31px; }
- .solar-main { margin:12px 0; gap:10px; }
- .solar-main .solar-reading + .solar-reading { padding-left:10px; }
+ .solar-main { margin:9px 0; row-gap:3px; }
+ .solar-diagram { --radius:15px; }
  .solar-reading strong { font-size:22px; }
  .solar-today { padding-top:10px; }
  .solar-subheading { margin-bottom:8px; }
@@ -162,9 +198,6 @@
  .solar-state { gap:5px; }
  .solar-observed { font-size:10px; }
  .solar-header .section-title { gap:5px; }
- .solar-reading .solar-dot { display:none; }
- .solar-main { gap:9px; }
- .solar-main .solar-reading + .solar-reading { padding-left:9px; }
  .solar-reading strong { font-size:21px; }
  .solar-day-grid { gap:9px 12px; }
  .solar-day-metric > strong { font-size:18px; }

@@ -413,7 +413,10 @@ async function currentReadingsLayout(page, state = 'fresh') {
 }
 async function assertCurrentReadingsLayout(page, state) {
   await page.waitForFunction(() => document.querySelectorAll('.layout-primary .current-reading-card .history-spark > svg').length === 10);
-  if (state === 'fresh') await instrumentLayout(page);
+  if (state === 'fresh') {
+    await instrumentLayout(page);
+    await replayLayout(page);
+  }
   const cards = await page.evaluate(() => {
     const valueIds = ['tempVal', 'blackGlobeTempVal', 'humidityVal', 'rainSince9Val', 'windSpeedVal',
       'windDirDegVal', 'solarRadVal', 'pressureVal', 'dewPointVal', 'evapRateVal'];
@@ -514,6 +517,50 @@ async function instrumentLayout(page) {
     return errors;
   });
   assert.deepEqual(issues, [], 'Current instruments at ' + page.viewportSize().width + 'px');
+}
+async function replayLayout(page) {
+  await page.locator('#replayCursor').waitFor({ state: 'attached' });
+  const issues = await page.evaluate(() => {
+    const card = document.querySelector('#stationReplay'), errors = [];
+    const find = selector => card.querySelector(selector);
+    const slider = find('#replaySlider'), previousFocus = document.activeElement;
+    // Exercise the controls without scrolling the dashboard before its screenshots.
+    function check(mode, hours) {
+      const count = hours * 6; // Fixture rain is 0.2 mm every ten minutes.
+      if (!find(`[data-mode="${mode}"][aria-pressed="true"]`) || !find(`[data-hours="${hours}"][aria-pressed="true"]`))
+        errors.push('Wrong replay selection');
+      if (+slider.max !== count - 1 || +slider.value !== count - 1 || !find('#replayNext').disabled ||
+          card.querySelectorAll('#replayGraph > rect').length !== count ||
+          find('#replayReadings > :last-child strong').textContent !== (count * .2).toFixed(1) + ' mm')
+        errors.push('Incorrect latest interval or rainfall for ' + hours + 'h');
+      const box = card.getBoundingClientRect();
+      if (box.left < -1 || box.right > innerWidth + 1 || document.documentElement.scrollWidth > innerWidth + 1)
+        errors.push(mode + ' replay exceeds viewport');
+      for (const node of [card, ...card.querySelectorAll('.replay-head,button,#replayReadings > div,#replayGraph,#replaySlider,.replay-extra')]) {
+        const r = node.getBoundingClientRect();
+        if (!r.width || !r.height || r.left < box.left - 1 || r.right > box.right + 1 ||
+            (node.clientWidth && node.scrollWidth > node.clientWidth + 1))
+          errors.push(mode + ' replay clips ' + (node.id || node.className || node.textContent));
+      }
+    }
+    check('air', 24);
+    find('[data-hours="3"]').click();
+    find('[data-mode="soil"]').click();
+    check('soil', 3);
+    slider.focus({ preventScroll:true });
+    find('#replayPrev').click();
+    const text = slider.getAttribute('aria-valuetext') || '';
+    if (document.activeElement !== slider || +slider.value !== 16 || ![10,20,30,40].every(cm => text.includes(cm + ' cm 20.0%')))
+      errors.push('Stepping back should retain slider focus and announce all four soil depths');
+    find('#replayNext').click();
+    find('[data-mode="air"]').click();
+    find('[data-hours="24"]').click();
+    slider.blur();
+    previousFocus?.focus({ preventScroll:true });
+    check('air', 24);
+    return errors;
+  });
+  assert.deepEqual(issues, [], 'Rain replay at ' + page.viewportSize().width + 'px');
 }
 async function navigation(page, width) {
   const nav = page.locator('.dashboard-tabs');

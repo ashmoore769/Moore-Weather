@@ -228,12 +228,14 @@ button { font: inherit; -webkit-tap-highlight-color: transparent; }
 .content-shell { padding-top: 10px; }
 
   </style>
-<link href="/daily.css?v=2" rel="stylesheet"/>
+<link href="/daily.css?v=3" rel="stylesheet"/>
 <link href="/history.css?v=7" rel="stylesheet"/>
 <script src="/sensor-quality.js?v=1"></script>
 <script defer src="/history-chart.js?v=12"></script>
-<script defer src="/history.js?v=23"></script>
+<script defer src="/water-instruments.js?v=1"></script>
+<script defer src="/history.js?v=25"></script>
 <link rel="stylesheet" href="/water.css?v=11">
+<link rel="stylesheet" href="/water-instruments.css?v=1">
 <link rel="stylesheet" href="/station-shell.css?v=7">
 <script defer src="/station-shell.js?v=7"></script>
 <script defer src="/station-alerts.js?v=9"></script>
@@ -292,7 +294,8 @@ button { font: inherit; -webkit-tap-highlight-color: transparent; }
                 <span class="compact-temperature-divider" aria-hidden="true">to</span>
                 <div class="compact-temperature-point high"><span class="compact-temperature-label">High</span><strong class="compact-temperature-value value"><span id="tempMax">--</span>°C</strong></div>
               </div>
-              <div class="compact-temperature-footer"><span>Daily average</span><strong><span id="tempAvg">--</span>°C</strong></div>
+              <div class="daily-range-track" id="tempRange" aria-hidden="true"><i></i></div>
+              <div class="compact-temperature-footer"><span aria-hidden="true">−10°</span><span>Daily average <strong><span id="tempAvg">--</span>°C</strong></span><span aria-hidden="true">60°</span></div>
             </article>
           <div class="rain-hero daily-reading-card">
             <div class="rain-hero-heading"><span class="daily-icon" style="--icon-accent:var(--daily-rain)" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3.5S6.5 9.7 6.5 14a5.5 5.5 0 0 0 11 0C17.5 9.7 12 3.5 12 3.5Z"/><path d="M9.3 14.2a2.8 2.8 0 0 0 2.7 2.6"/></svg></span><span class="reading-card-label">Total rainfall</span></div>
@@ -320,7 +323,8 @@ button { font: inherit; -webkit-tap-highlight-color: transparent; }
                 <span class="compact-temperature-divider" aria-hidden="true">to</span>
                 <div class="compact-temperature-point high"><span class="compact-temperature-label">High</span><strong class="compact-temperature-value value"><span id="globeMax">--</span>°C</strong></div>
               </div>
-              <div class="compact-temperature-footer"><span>Daily average</span><strong><span id="globeAvg">--</span>°C</strong></div>
+              <div class="daily-range-track" id="globeRange" aria-hidden="true"><i></i></div>
+              <div class="compact-temperature-footer"><span aria-hidden="true">−10°</span><span>Daily average <strong><span id="globeAvg">--</span>°C</strong></span><span aria-hidden="true">60°</span></div>
             </article>
 <article class="daily-reading-card" style="--reading-accent:var(--daily-solar-strong)">
               <div class="reading-card-heading">
@@ -383,7 +387,8 @@ button { font: inherit; -webkit-tap-highlight-color: transparent; }
                 <span class="compact-temperature-divider" aria-hidden="true">to</span>
                 <div class="compact-temperature-point high"><span class="compact-temperature-label">High</span><strong class="compact-temperature-value value"><span id="dirtMax">--</span>°C</strong></div>
               </div>
-              <div class="compact-temperature-footer"><span>Daily average</span><strong><span id="dirtAvg">--</span>°C</strong></div>
+              <div class="daily-range-track" id="dirtRange" aria-hidden="true"><i></i></div>
+              <div class="compact-temperature-footer"><span aria-hidden="true">−10°</span><span>Daily average <strong><span id="dirtAvg">--</span>°C</strong></span><span aria-hidden="true">60°</span></div>
             </article><p>The surface range captures the day's heating and cooling. Below ground, each depth shows its daily average temperature and moisture.</p></div>
           <div class="soil-profile-grid"><article class="soil-depth-card">
   <h3 class="soil-depth-heading"><strong>10<small>cm</small></strong><span>Shallow soil</span></h3>
@@ -504,7 +509,8 @@ button { font: inherit; -webkit-tap-highlight-color: transparent; }
 
   <div id="spinnerContainer" class="spinner-container" aria-hidden="true"><div class="spinner"></div></div>
 
-  <script defer src="/daily-summary.js?v=3"></script>
+  <script defer src="/temperature-ranges.js?v=1"></script>
+  <script defer src="/daily-summary.js?v=4"></script>
   <script>
 
 

@@ -85,12 +85,37 @@
       ['Temperature °C',h=>number(h.temperature_2m)+'°'], ['Rain mm',h=>amount(h.precipitation)], ['Rain chance',h=>number(h.precipitation_probability)+'%'], ['Wind km/h',h=>number(h.wind_speed_10m)+' '+direction(h.wind_direction_10m)], ['Gust km/h',h=>number(h.wind_gusts_10m)] ];
     $('hourlyReadings').innerHTML = `<table class="hourly-table" style="width:${width+90}px"><caption class="forecast-sr-only">Hourly conditions, temperature, rainfall, chance of rain, wind and gusts.</caption><thead><tr><th scope="col">AEST</th>${hours.map(h=>`<th scope="col">${time(h.time*1000)}${new Intl.DateTimeFormat('en-AU',{timeZone:tz,hour:'2-digit',hourCycle:'h23'}).format(h.time*1000)==='00'?'<br>'+dayName(h.time):''}</th>`).join('')}</tr></thead><tbody>${rows.map(([label,format],i)=>`<tr class="${i===2||i===3?'hourly-rain':''}" ><th scope="row">${label}</th>${hours.map(h=>`<td aria-label="${label}: ${i===0?weather(h.weather_code)[0]:format(h)}">${format(h)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
   }
+  const shortDate = new Intl.DateTimeFormat('en-AU', {timeZone:tz, day:'numeric', month:'short'});
+  function dayRow(day) {
+    const low = day.temperature_2m_min, high = day.temperature_2m_max;
+    const chance = number(day.precipitation_probability_max), rain = amount(day.precipitation_sum);
+    const condition = weather(day.weather_code)[0];
+    const tint = (Number.isFinite(low) && low < 18 ? ' cool-low' : '') + (high > 26 ? ' warm-high' : '');
+    const label = `${date(day.time*1000)}, ${condition}, low ${number(low)} degrees, high ${number(high)} degrees, ${chance} percent chance of rain, ${rain} mm expected`;
+    return `<button class="forecast-day" type="button" data-time="${Number(day.time)}" aria-pressed="false" aria-label="${label}">
+      <span><span class="forecast-day-name">${dayName(day.time)}</span><span class="forecast-day-date">${shortDate.format(day.time*1000)}</span></span>
+      <span class="forecast-day-condition" title="${condition}">${icon(day.weather_code)}<span>${condition}</span></span>
+      <span class="forecast-day-temps">
+        <span>${number(low)}°</span><span class="forecast-range${tint}" aria-hidden="true"></span><span>${number(high)}°</span>
+      </span>
+      <span><span class="forecast-day-rain">${chance}% rain</span><span class="forecast-day-mm">${rain} mm<span> expected</span></span></span>
+    </button>`;
+  }
   function render() {
     const days = data.daily.filter(day=>localDate(day.time*1000)>=localDate(Date.now()));
     if (!days.length) throw Error('Forecast expired');
     $('forecastOverview').setAttribute('aria-busy','false');
-    $('forecastWeek').innerHTML = days.map(day => `<button class="forecast-day" type="button" data-time="${day.time}" aria-pressed="false" aria-label="${date(day.time*1000)}, ${weather(day.weather_code)[0]}, high ${number(day.temperature_2m_max)} degrees, low ${number(day.temperature_2m_min)} degrees, ${number(day.precipitation_probability_max)} percent chance of rain"><span class="forecast-day-name">${dayName(day.time)}</span><span class="forecast-day-date">${new Intl.DateTimeFormat('en-AU',{timeZone:tz,day:'numeric',month:'short'}).format(day.time*1000)}</span>${icon(day.weather_code)}<span class="forecast-day-temps">${number(day.temperature_2m_max)}°<span>${number(day.temperature_2m_min)}°</span></span><span class="forecast-day-rain">${number(day.precipitation_probability_max)}% rain</span><span class="forecast-day-mm">${amount(day.precipitation_sum)} mm expected</span></button>`).join('');
-    $('forecastWeek').querySelectorAll('button').forEach(button=>button.addEventListener('click',()=>renderDay(days.find(day=>day.time===Number(button.dataset.time)))));
+    const ranges = globalThis.MooreTemperatureRanges;
+    const scale = ranges?.weeklyScale(days);
+    const axis = scale ? `${scale.start}° – ${scale.end}°C` : '°C';
+    $('forecastWeek').innerHTML = `<div class="forecast-week-key" aria-hidden="true">
+      <span>Day</span><span><span>Air temperature · </span>${axis}</span><span>Rainfall</span>
+    </div>` + days.map(dayRow).join('');
+    $('forecastWeek').querySelectorAll('button').forEach((button, index) => {
+      const day = days[index];
+      ranges?.paint(button.querySelector('.forecast-range'), day.temperature_2m_min, day.temperature_2m_max, null, scale);
+      button.addEventListener('click', () => renderDay(day));
+    });
     renderDay(days.find(day=>day.time===selected) || days[0]);
   }
   async function load() {

@@ -3,7 +3,8 @@
   const byId = id => document.getElementById(id);
   const current = byId('weatherData');
   const valid = Number.isFinite;
-  let latest, estimate, series = [], staleTimer, lastAngle;
+  let latest, estimate, series = [], staleTimer, lastAngle, forecast;
+  const dials = window.MooreWeatherDials?.mount();
   const from = ['north','north-north-east','north-east','east-north-east','east','east-south-east','south-east','south-south-east',
     'south','south-south-west','south-west','west-south-west','west','west-north-west','north-west','north-north-west'];
 
@@ -123,6 +124,7 @@
     tint('blackGlobeTempVal',globe);
     tint('feelsLikeVal',Number.parseFloat(byId('feelsLikeVal').textContent));
     thermal(fresh);
+    dials?.update(latest.values, series, observed, fresh, forecast);
   }
   window.addEventListener('weather-reading-update', event => {
     if (event.reading) {
@@ -137,9 +139,10 @@
     history(event.detail.thermal);
   });
   window.addEventListener('moore-weather-trends-unavailable', () => { series = []; render(); history(null); });
+  window.addEventListener('moore-weather-forecast', event => { forecast = event.detail; render(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
   document.addEventListener('DOMContentLoaded', () => {
-    for (const id of ['airChange','globeChange','windFrom']) {
+    for (const id of ['airChange','globeChange','windFrom', ...(dials?.details || [])]) {
       const card = byId(id).closest('.history-card');
       if (card) card.setAttribute('aria-describedby', card.getAttribute('aria-describedby') + ' ' + id);
     }

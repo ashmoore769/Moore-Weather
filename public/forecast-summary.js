@@ -355,7 +355,13 @@
           requestAbort = null;
           inFlight = false;
           attempted = true;
-          if (started) { paint(); armTimers(); }
+          if (started) {
+            if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+              window.dispatchEvent(new CustomEvent('moore-weather-forecast', { detail: failed ? null : data }));
+            }
+            paint();
+            armTimers();
+          }
         }
       }
     }

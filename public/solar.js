@@ -30,6 +30,15 @@
   const recordedPercent = (value, quality) => numeric(value) === null ? '' : (quality === 'partial' && value >= 99.5 ? '>99' : number(clamp(value, 0, 100), 0)) + '%';
   const money = value => numeric(value) === null ? EMPTY : (value < -0.0049 ? '−$' : '$') + number(Math.abs(value) < .005 ? 0 : Math.abs(value));
   const hourly = value => numeric(value) === null ? EMPTY : value > 0 && value < .005 ? '<$0.01/hr' : money(value) + '/hr';
+  // The visible labels and exact readings remain in the original grid.
+  // Install this decorative layer only once so age paints don't reset motion.
+  const flowDiagram = `<div class="solar-diagram" aria-hidden="true">
+    <svg class="solar-source" viewBox="0 0 24 24"><path d="M6 8a4 4 0 0 1 8 0M10 1v1M3 4l1 1m13-1-1 1M5 10h14l2 8H3zM9.5 10l-1 8m6-8 1 8M4 14h16M12 18v3m-4 0h8"/></svg>
+    <span class="solar-link solar-supply"></span>
+    <svg class="solar-house" viewBox="0 0 24 24"><path d="M2 11 12 3l10 8m-17-1v11h14V10M13 9l-4 5h5l-3 4"/></svg>
+    <span class="solar-link solar-exchange"></span>
+    <svg class="solar-grid" viewBox="0 0 24 24"><path d="M6 22 11 2h2l5 20M4 7h16M2 12h20M4 7v2m16-2v2M2 12v2m20-2v2M8 13l9 7H7l9-7"/></svg>
+  </div>`;
   function power(value) {
     const reading = numeric(value);
     if (reading === null) return EMPTY;
@@ -49,7 +58,7 @@
   // deliberately excluded, and active batteries prevent attribution to solar.
   function liveView(current, rates, fresh) {
     const result = { tone: 'neutral', title: 'No data', label: 'Spare solar', value: null,
-      money: EMPTY, coverage: null, homeSource: 'Unavailable',
+      money: EMPTY, coverage: null, homeSource: 'Unavailable', flow: null,
       readingTones: { solar: 'neutral', house: 'neutral', grid: 'neutral' } };
     if (!fresh) return { ...result, title: current ? 'Delayed' : 'Connecting', money: current ? 'Last reading retained' : EMPTY };
     const ac = numeric(current?.inverterPowerW), grid = numeric(current?.gridPowerW), load = numeric(current?.loadPowerW);
@@ -76,6 +85,14 @@
     if (battery !== null && battery !== 0) {
       return { ...result, title: 'Battery active', label: grid >= 0 ? 'Grid draw' : 'Grid export', value: Math.abs(grid),
         money: flowMoney, homeSource: 'Solar / grid / battery' };
+    }
+    // Keep the same quiet zones as the headline. Suppress arrows where the
+    // measured grid exchange cannot be explained by this three-node diagram.
+    if (sold <= generation + GRID_EXPORT_W && bought <= load + GRID_IMPORT_W) {
+      result.flow = {
+        solar: generation > SOLAR_IDLE_W ? 'producing' : 'idle',
+        grid: bought > GRID_IMPORT_W ? 'import' : sold > GRID_EXPORT_W ? 'export' : 'balanced'
+      };
     }
     const selfUse = Math.min(Math.max(load - bought, 0), load, generation);
     const coverage = load > 10 ? clamp(selfUse / load * 100, 0, 100) : null;
@@ -115,6 +132,7 @@
     let gesture = null;
     const pointers = new Map();
     let panel = 'chart', targetPending = false;
+    node('solarFlows')?.insertAdjacentHTML?.('afterbegin', flowDiagram);
     const panels = [['chart', 'solarTabChart', 'solarPanelChart'], ['log', 'solarTabLog', 'solarPanelLog'], ['details', 'solarTabDetails', 'solarPanelDetails']];
     const bindings = [];
 
@@ -197,6 +215,8 @@
       text('solarBatteryPower', battery === null ? (soc === null ? EMPTY : number(soc, 1) + '%') : power(Math.abs(battery)));
       text('solarBatterySoc', battery !== null && soc !== null ? number(soc, 1) + '% state of charge' : '');
       const view = liveView(current, rates, fresh);
+      attr('solarFlows', 'data-solar', view.flow?.solar ?? 'unknown');
+      attr('solarFlows', 'data-grid', view.flow?.grid ?? 'unknown');
       for (const [id, reading] of [['solarAcPower', 'solar'], ['solarLoadPower', 'house'], ['solarGridPower', 'grid']]) {
         attr(id, 'data-reading-tone', view.readingTones[reading]);
       }
@@ -227,12 +247,12 @@
       let message = enabled === null ? 'Connecting to solar readings.' : 'Awaiting the first reading.';
       if (current) {
         if (times.some(value => value > time + 90000)) {
-          state = 'check'; label = 'CHECK'; message = 'Source clock ahead of current time.';
-        } else if (failed || serverStatus === 'stale' || serverStatus === 'waiting' || age > staleAfterMs) {
+          state = 'check'; label = 'CHECK'; message = 'Source clock ahead of current time';
+        } else if (failed || serverStatus === 'stale' || serverStatus === 'waiting' || serverStatus === 'disabled' || age > staleAfterMs) {
           state = 'stale'; label = 'STALE';
-          message = failed ? 'Update failed; last reading retained.' : 'No recent update; last reading retained.';
+          message = failed ? 'Update failed' : 'No live flow';
         } else if (serverStatus === 'unavailable') {
-          state = 'unavailable'; label = 'UNAVAILABLE'; message = 'Temporarily unavailable; last reading retained.';
+          state = 'unavailable'; label = 'UNAVAILABLE'; message = 'Live flow unavailable';
         } else if (numeric(current.inverterPowerW) === null || numeric(current.gridPowerW) === null || numeric(current.loadPowerW) === null || current.loadPowerW < 0) {
           state = 'partial'; label = 'PARTIAL'; message = 'Some measurements unavailable.';
         } else { state = 'fresh'; label = 'LIVE'; message = ''; }
@@ -240,6 +260,9 @@
         state = 'unavailable'; label = 'UNAVAILABLE'; message = 'Solar readings unavailable; retrying.';
       }
       card.dataset.state = state;
+      if (current && ['stale', 'unavailable', 'check'].includes(state)) {
+        message += ' · Last reading ' + (failed ? 'retained from ' : '') + observationTime.format(observed) + ' AEST';
+      }
       text('solarStatus', label); node('solarStatus').className = 'solar-badge solar-badge-' + state;
       const fullObserved = current ? 'Observed ' + observationTime.format(observed) + ' AEST · ' + ageText(time - observed) : 'No reading received yet';
       text('solarObserved', current ? clockTime.format(observed) + ' · ' + ageText(time - observed) : 'No reading');
@@ -595,7 +618,7 @@
         if (!body || typeof body.enabled !== 'boolean' || !statuses.has(body.status) || !Object.hasOwn(body, 'current')) throw new Error('Invalid solar response');
         if (body.current !== null && body.current !== undefined &&
             (!body.current || ['observedAt', 'collectedAt', 'receivedAt'].some(key => !Number.isFinite(timestamp(body.current[key]))))) throw new Error('Invalid solar observation time');
-        enabled = body.enabled; serverStatus = body.status; failed = false;
+        enabled = body.enabled; serverStatus = !body.current && body.status === 'fresh' ? 'waiting' : body.status; failed = false;
         staleAfterMs = typeof body.staleAfterSeconds === 'number' && body.staleAfterSeconds > 0 && body.staleAfterSeconds <= 3600 ? body.staleAfterSeconds * 1000 : 180000;
         if (!enabled) { current = null; today = null; energy = null; history = null; rates = null; }
         else {

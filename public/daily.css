@@ -37,16 +37,40 @@ html[data-theme="dark"] .summary-station-logo { filter: brightness(.8); }
 .wind-combined-details strong { color: var(--text); }
 .rain-hero { background: color-mix(in srgb, var(--daily-rain) 6%, var(--surface-soft)); }
 .rain-hero .value { color: var(--daily-rain); }
-.temperature-compact { display: grid; grid-template-columns: minmax(0,1fr) auto; background: color-mix(in srgb, var(--accent) 5%, var(--surface-soft)); }
+.temperature-compact { display: grid; grid-template-columns: minmax(0,1fr) auto; container-type: inline-size; background: color-mix(in srgb, var(--accent) 5%, var(--surface-soft)); }
 .temperature-condition { align-self: center; color: var(--muted); font-size: 10px; text-align: right; max-width: 140px; }
-.compact-temperature-range { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 20px; padding: 12px 0 8px; }
+.compact-temperature-range { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; padding: 5px 0; }
 .compact-temperature-point { display: flex; flex-direction: column; gap: 5px; }
 .compact-temperature-point.high { text-align: right; }
 .compact-temperature-label { font-size: 10px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); }
-.compact-temperature-value { font-size: 38px; letter-spacing: -1.2px; line-height: 1.1; font-weight: 700; font-variant-numeric: tabular-nums; }
+.compact-temperature-value { font-size: clamp(21px, 11.5cqi, 36px); letter-spacing: -1.2px; line-height: 1.1; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .compact-temperature-divider { color: var(--muted); font-size: 12px; }
-.compact-temperature-footer { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 10px; padding-top: 10px; border-top: 1px solid var(--border); font-size: 12px; color: var(--muted); }
+.compact-temperature-footer { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr auto 1fr; gap: 4px; padding-top: 3px; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.compact-temperature-footer > :last-child { text-align: right; }
 .compact-temperature-footer strong { color: var(--text); font-weight: 650; }
+.daily-range-track {
+  grid-column: 1 / -1; position: relative; margin: 4px 3px; height: 9px; border-radius: 9px;
+  background: linear-gradient(90deg, #1a293ac4 0 var(--low), transparent var(--low) var(--high), #1a293ac4 var(--high) 100%),
+    linear-gradient(90deg, #a6d9ed, #cbe5e6 20%, #f7efcf 43%, #ffe6b4 60%, #ffd29c 80%, #ffcc9e 85.714%, #ffa087);
+}
+.daily-range-track::before, .daily-range-track::after, .daily-range-track > i {
+  content: ""; position: absolute; top: 50%; transform: translate(-50%,-50%); border-radius: 2px;
+  width: 3px; height: 17px; box-shadow: 0 0 0 1px #14233170;
+}
+.daily-range-track::before { left: var(--low); background: #dfefff; }
+.daily-range-track::after { left: var(--high); background: #ffb18f; }
+.daily-range-track[data-below]::before, .daily-range-track[data-above]::after {
+  width: 8px; height: 14px; clip-path: polygon(100% 0, 0 50%, 100% 100%);
+}
+.daily-range-track[data-above]::after { transform: translate(-50%,-50%) rotate(180deg); }
+.daily-range-track > i, .daily-range-track[data-average] + .compact-temperature-footer > :nth-child(2)::before {
+  content: ""; display: inline-block; width: 11px; height: 11px; border: 2px solid var(--text);
+  background: var(--surface); border-radius: 2px; transform: rotate(45deg); margin-right: 7px;
+}
+.daily-range-track > i { left: var(--average); transform: translate(-50%,-50%) rotate(45deg); z-index: 1; }
+.daily-range-track:not([data-range]), .daily-range-track:not([data-average]) > i,
+.daily-range-track:not([data-range]) + .compact-temperature-footer > [aria-hidden] { display: none; }
+.daily-range-track:not([data-range]) + .compact-temperature-footer > :nth-child(2) { grid-column: 2; }
 .daily-reading-card .history-spark { margin-top: auto; padding-top: 12px; }
 .temperature-compact .history-spark { padding-top: 4px; }
 .daily-reading-card .history-spark > svg { height: 34px; }
@@ -123,7 +147,6 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outlin
   .daily-icon svg { width: 18px; height: 18px; }
   .reading-card-value { font-size: 24px; }
   .reading-card-value > span[id$="Unit"] { font-size: 11px; }
-  .compact-temperature-value { font-size: 37px; }
   .daily-readings-panel .history-guide { font-size: 10px; padding: 8px 10px; gap: 8px; }
   .section-header > span { font-size: 10px; max-width: 45%; }
   .section-header h2 { font-size: 15px; }
@@ -134,6 +157,5 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outlin
   .brand-mark { display: none; }
   .reading-card-value { font-size: 21px; }
   .reading-card-heading .daily-icon { display: none; }
-  .compact-temperature-value { font-size: 32px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation-duration: 1.5s !important; } }

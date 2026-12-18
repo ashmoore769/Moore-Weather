@@ -39,7 +39,8 @@
       const strong = $(prefix + suffix)?.closest('strong');
       if (strong) strong.style.color = suffix === 'Avg' ? '' : temperatureColor(value);
     }
-    let note = min !== null && max !== null ? format(max - min) + '°C range' : 'Daily range';
+    globalThis.MooreTemperatureRanges?.paint($(prefix + 'Range'), min, max, avg);
+    let note = min !== null && max !== null && min <= max ? format(max - min) + '°C range' : 'Range unavailable';
     if (air && min !== null && min <= 0) note = 'Below freezing';
     else if (air && min !== null && min <= 2) note = 'Frost possible';
     if (air && max !== null && max >= 36) note += ' · Very hot';

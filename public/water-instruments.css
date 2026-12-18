@@ -1,0 +1,42 @@
+/* Keep both history controls and both measurements at full width. The gauge
+   sits in the header opposite the location and source identifier. */
+.has-water-instruments .water-panel > header {
+  min-height:56px;
+  margin-bottom:5px;
+}
+.has-water-instruments .water-panel > header:has(.water-instrument) {
+  display:grid;
+  grid-template-columns:minmax(0, 1fr) auto;
+  grid-template-rows:auto auto;
+  gap:1px 5px;
+}
+.has-water-instruments header:has(.water-instrument) > div { align-self:end; }
+.has-water-instruments header:has(.water-instrument) .water-site {
+  grid-area:2 / 1;
+  justify-self:start;
+  align-self:start;
+  line-height:13px;
+  background:none;
+  border:none;
+  padding:0;
+}
+.water-instrument {
+  --water-light:#50b5df;
+  --water-deep:#186ba9;
+  --water-glass:color-mix(in srgb,var(--water-site-accent) 10%,var(--surface-soft));
+  --water-steel:color-mix(in srgb,var(--water-secondary-accent) 65%,var(--muted));
+  display:block;
+  grid-area:1 / 2 / 3 / 3;
+  width:44px;
+  height:56px;
+  pointer-events:none;
+}
+.water-connolly .water-instrument { --water-light:#a593ec; --water-deep:#62469f; }
+html[data-theme="dark"] .water-instrument { --water-light:#93d9ff; --water-deep:#24699d; }
+html[data-theme="dark"] .water-connolly .water-instrument { --water-light:#c6b9ff; --water-deep:#6863ad; }
+.water-warwick .water-instrument { width:min(48cqi,116px); }
+.water-instrument[data-stale="true"] { filter:grayscale(.85); opacity:.8; }
+@media(max-width:393px) {
+  .has-water-instruments .water-panel > header { min-height:50px; margin-bottom:3px; }
+  .water-instrument { height:50px; }
+}

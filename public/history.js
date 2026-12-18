@@ -721,6 +721,7 @@
       lastBridgeReading = data.readings['condamine-warwick-level'];
       lastBridgeReference = data.catalog.find(m => m.id === 'condamine-warwick-level')?.bridge;
       renderBridge(Boolean(data.imports['condamine-warwick-live']?.error));
+      window.dispatchEvent(new CustomEvent('moore-weather-water-update', { detail: { readings: data.readings, bridge: lastBridgeReference } }));
       const volume = data.readings['leslie-volume'];
       $('leslieCapacity').textContent = volume?.capacity ? 'Full supply capacity · ' + volume.capacity.toLocaleString('en-AU') + ' ML' : '';
       const connollyVolume = data.readings['connolly-volume'];
@@ -740,6 +741,7 @@
       $('waterImportStatus').classList.toggle('water-delayed', delayed);
     } catch {
       renderBridge(true);
+      window.dispatchEvent(new CustomEvent('moore-weather-water-update'));
       $('waterImportStatus').textContent = 'Water updates unavailable · any readings shown are from the last successful update';
       $('waterImportStatus').classList.add('water-delayed');
     } finally { loadingWater = false; }

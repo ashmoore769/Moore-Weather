@@ -108,3 +108,44 @@
   #windShort { display:inline; }
 }
 .temperature-scale[data-missing] .temperature-track { background:var(--border-strong); }
+
+/* The dial and its text form a separate line in compact cards. Place the
+   graphic beside the reading only when four digits and the unit fit too. */
+.instrument-body { container-type:inline-size; position:relative; }
+.instrument-row {
+  display:flex; align-items:center; justify-content:space-between; gap:3px;
+  margin-top:4px; min-width:0; font-variant-numeric:tabular-nums;
+}
+.current-reading-card .instrument-row .current-reading-detail { margin:0; min-width:0; }
+.reading-dial {
+  width:clamp(45px,40cqi,60px); flex:none; color:var(--muted);
+  line-height:1;
+}
+.reading-dial svg { width:100%; height:auto; display:block; }
+.reading-dial[data-muted] { opacity:.45; }
+.dew-track {
+  width:clamp(56px,44cqi,74px); display:grid; gap:5px; align-content:center;
+  min-height:41px; font-size:10px; font-weight:650; white-space:nowrap;
+}
+.dew-air { color:#ffbf9e; text-align:right; }
+.dew-label { color:#96d1fc; text-align:left; }
+html:not([data-theme="dark"]) .dew-air { color:#a7421c; }
+html:not([data-theme="dark"]) .dew-label { color:#176396; }
+.dew-track div {
+  height:4px; border-radius:4px; position:relative;
+  background:linear-gradient(to right,var(--border-strong) min(var(--dew),var(--air)),#95cdf8 min(var(--dew),var(--air)),#ffc09b max(var(--dew),var(--air)),var(--border-strong) max(var(--dew),var(--air)));
+}
+.dew-track div::before,.dew-track div::after {
+  content:""; position:absolute; width:8px; height:8px; border-radius:50%;
+  box-shadow:0 0 0 1.5px var(--surface); transform:translateX(-50%);
+}
+.dew-track div::before { left:var(--air); background:#ffbf9e; bottom:0; }
+.dew-track div::after { left:var(--dew); background:#96d1fc; top:0; }
+@container (max-width:165px) {
+  .current-reading-card .instrument-row .current-reading-detail { font-size:10px; }
+}
+@container (min-width:236px) {
+  .instrument-row { min-height:16px; padding-right:81px; }
+  .reading-dial { position:absolute; top:3px; right:0; width:76px; }
+  .dew-track { top:10px; gap:8px; font-size:11px; }
+}
