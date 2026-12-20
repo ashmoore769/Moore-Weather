@@ -4,11 +4,11 @@
   "artifactId": "907591086",
   "storageProvider": "github-release",
   "releaseId": "435132100",
-  "runId": "50535938949",
+  "runId": "50627135124",
   "runAttempt": 1,
-  "runUrl": "https://github.com/ashmoore769/Moore-Weather/actions/runs/50535938949/attempts/1",
+  "runUrl": "https://github.com/ashmoore769/Moore-Weather/actions/runs/50627135124/attempts/1",
   "sha256": "cb1efc119197e466e855575a7dc001660ff2e863f42e094a8ca4110470f1fa86",
   "bytes": 245414487,
   "createdAt": "2026-12-19T14:17:33.813Z",
-  "recordedAt": "2026-12-19T20:28:57.978Z"
+  "recordedAt": "2026-12-20T12:49:10.894Z"
 }
