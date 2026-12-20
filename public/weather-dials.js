@@ -49,7 +49,7 @@
     const mins = Math.ceil((target - now) / minute);
     const duration = mins >= 60 ? Math.floor(mins / 60) + 'h ' + mins % 60 + 'm' : mins + 'm';
     return {
-      fraction: day ? (now - rise) / (set - rise) : null,
+      night: !day,
       caption: target ? duration + (day ? ' to sunset' : ' to sunrise') : 'After sunset'
     };
   }
@@ -73,35 +73,62 @@
       '<path d="M20 57h11 M21 40h14 M20 22h19" stroke="#d5eaff" stroke-width="2" opacity=".85"/></g>';
   }
 
-  // The dial covers ±4 hPa over 3 hours. Only its needle saturates.
-  function gauge(delta) {
-    let svg = '<path d="M9 56 A39 39 0 0 1 87 56" stroke="#9883c3" stroke-width="6" fill="none" stroke-linecap="round"/>';
-    for (let i = -8; i <= 8; i++) {
-      svg += '<path d="M48 23v' + (i % 4 ? 4 : 8) + '" transform="rotate(' + i * 11.25 +
-        ' 48 56)" stroke="#c2b1e4" stroke-width="' + (i % 4 ? 1.4 : 2.6) + '"/>';
-    }
-    svg += '<path d="M6 67h10 M80 67h10 M85 62v10" stroke="#cdbaf6" stroke-width="2.5"/>';
-    if (delta !== null) svg += '<path d="M45 56L48 22 51 56Z" fill="#ddcaff" transform="rotate(' +
-      clamp(delta, -4, 4) * 22.5 + ' 48 56)"/><circle cx="48" cy="56" r="4" stroke="#ddcaff" stroke-width="3" fill="var(--surface)"/>';
-    return svg;
+  // Fixed display ranges, independent of sensor screening or chart zoom.
+  // Warwick MSLP has room either side of the local summer lows and winter highs.
+  const pressureScale = { low: 995, high: 1035, unit: 'hPa' };
+  const radiationScale = { low: 0, high: 1500, unit: 'W/m²' };
+  const fishingMark = 1020;
+  const fraction = (value, { low, high }) => clamp((value - low) / (high - low), 0, 1);
+  function endpoints({ low, high }) {
+    return '<g fill="currentColor" font-size="13" font-weight="650">' +
+      '<text x="1" y="76">' + low + '</text><text x="95" y="76" text-anchor="end">' + high + '</text></g>';
   }
 
-  function sun(state) {
-    const base = '<path d="M5 60H91" stroke="currentColor" stroke-width="1.7" opacity=".6"/>';
-    if (!state) return base + '<path d="M10 60A38 38 0 0 1 86 60" fill="none" stroke="currentColor" stroke-dasharray="4 4" stroke-width="2"/>';
-    if (state.fraction === null) return base +
-      '<path d="M45 12A20 20 0 1 0 68 41A23 23 0 0 1 45 12" fill="#b7c9ec"/>' +
-      '<path d="M67 13v12M61 19h12M20 33v8M16 37h8" stroke="#d6e4ff" stroke-width="2"/>';
-    const angle = state.fraction * Math.PI;
-    const x = 48 - 38 * Math.cos(angle), y = 60 - 38 * Math.sin(angle);
-    return base + '<defs><linearGradient id="sun-path"><stop stop-color="#eba878"/><stop offset=".5" stop-color="#ffe7ab"/><stop offset="1" stop-color="#fa9967"/></linearGradient></defs>' +
-      '<path d="M10 60A38 38 0 0 1 86 60" fill="none" stroke="url(#sun-path)" stroke-width="3"/>' +
-      '<circle cx="10" cy="60" r="3" fill="#eca678"/><circle cx="86" cy="60" r="3" fill="#fa9967"/>' +
-      '<g transform="translate(' + x + ' ' + y + ')"><circle r="14" fill="#ffcf8138"/><circle r="7.5" fill="#ffd58d"/></g>';
+  const pressureAngle = hpa => 180 * fraction(hpa, pressureScale) - 90;
+  function gauge(hpa) {
+    let svg = '<path d="M9 53 A39 39 0 0 1 87 53" stroke="var(--pressure-high)" opacity=".78" stroke-width="5" fill="none" stroke-linecap="round"/>';
+    // A long tick every 5 hPa and one shorter division between them.
+    for (let i = -8; i <= 8; i++) {
+      svg += '<path d="M48 20v' + (i % 2 ? 4 : 8) + '" transform="rotate(' + i * 11.25 +
+        ' 48 53)" stroke="var(--pressure-high)" stroke-width="' + (i % 2 ? 1.4 : 2.4) + '"/>';
+    }
+    // A fixed landmark outside the arc, clear of the live needle at 1020.
+    svg += '<g class="pressure-fish" transform="rotate(' + pressureAngle(fishingMark) + ' 48 53)">' +
+      '<path d="M38.5 5.5Q40 3 44 2L47 .4 48.5 2Q51 2.5 53.5 4.4L58 1.6 57 5.5 58 9.4 53.5 6.6Q49 10 45 9L43 10 43.4 8.5Q40.4 8 38.5 5.5Z" fill="#cbb5ec"/>' +
+      '<circle cx="42.2" cy="5" r="1.05" fill="var(--surface)"/></g>';
+    if (hpa !== null) {
+      const angle = pressureAngle(hpa);
+      svg += '<g class="pressure-needle" transform="rotate(' + angle.toFixed(2) + ' 48 53)">' +
+        '<path d="M45 53L48 15 51 53Z" fill="var(--text)" stroke="var(--surface)" stroke-width=".75"/>' +
+        '<circle cx="48" cy="53" r="4.3" stroke="var(--pressure-high)" stroke-width="3" fill="var(--surface)"/></g>';
+    }
+    return svg + endpoints(pressureScale);
+  }
+
+  function sun(radiation, night) {
+    const [left, crest, right] = night ? ['#739bd9', '#b7dafe', '#8c91d7'] : ['#eba878', '#ffe7ab', '#fa9967'];
+    const arch = '<defs><linearGradient id="sun-path"><stop stop-color="' + left + '"/><stop offset=".5" stop-color="' +
+      crest + '"/><stop offset="1" stop-color="' + right + '"/></linearGradient></defs>' +
+      '<path d="M5 54H91" stroke="currentColor" stroke-width="1.6" opacity=".55"/>' +
+      '<path d="M10 54A38 38 0 0 1 86 54" fill="none" stroke="url(#sun-path)" stroke-width="3"/>' +
+      '<circle cx="10" cy="54" r="3" fill="' + left + '"/><circle cx="86" cy="54" r="3" fill="' + right + '"/>' +
+      endpoints(radiationScale);
+    if (radiation === null) return arch;
+    // The sensor drives the marker even when forecast times are unavailable.
+    // Once sunset is known, park at zero without altering the numeric reading.
+    const angle = night ? 0 : Math.PI * fraction(radiation, radiationScale);
+    const x = 48 - 38 * Math.cos(angle), y = 54 - 38 * Math.sin(angle);
+    const colour = night ? 'var(--solar-night)' : '#ffd58d';
+    const moon = night ? '<g class="solar-moon" fill="var(--solar-night)">' +
+      '<path d="M47 24A12 12 0 1 0 60 41A14 14 0 0 1 47 24Z"/>' +
+      '<path d="M59 24l1.4 4 4 1.4-4 1.4-1.4 4-1.4-4-4-1.4 4-1.4Z"/></g>' : '';
+    return arch + moon + '<g class="solar-marker" transform="translate(' + x.toFixed(2) + ' ' + y.toFixed(2) + ')" fill="' + colour + '">' +
+      '<circle r="12" opacity=".22"/><circle r="7" stroke="var(--surface)" stroke-width="1.6"/></g>';
   }
 
   function mount() {
-    function instrument(id, description) {
+    const scaleNotes = [];
+    function instrument(id, description, scale) {
       const body = document.getElementById(id + 'Val').closest('.current-reading-body');
       body.classList.add('instrument-body');
       const row = document.createElement('div'), graphic = document.createElement('div');
@@ -113,12 +140,22 @@
       detail.id = detail.id || id + 'Caption';
       row.append(detail, graphic);
       body.append(row);
+      if (scale) {
+        const note = document.createElement('span');
+        note.id = id + 'ScaleNote';
+        note.className = 'sr-only';
+        description += ' · ' + scale.low + ' to ' + scale.high + ' ' + scale.unit;
+        if (scale === pressureScale) description += ' · Fish at ' + fishingMark + ' hPa (“1020 catches plenty”)';
+        note.textContent = description;
+        scaleNotes.push(note.id);
+        row.append(note);
+      }
       graphic.title = description;
       return { detail, graphic };
     }
     const humidity = instrument('humidity', 'Relative humidity · 0 to 100%');
-    const pressure = instrument('pressure', 'Three-hour pressure change · −4 to +4 hPa');
-    const solar = instrument('solarRad', 'Daylight in Warwick · sunrise to sunset');
+    const pressure = instrument('pressure', 'Current pressure', pressureScale);
+    const solar = instrument('solarRad', 'Solar radiation', radiationScale);
     const dew = instrument('dewPoint', 'Dew point and air temperature on the same scale');
     dew.graphic.classList.add('dew-track');
     function paint({ detail, graphic }, caption, content, muted) {
@@ -131,22 +168,24 @@
       const delta = id => change(series.find(s => s.metric.id === id), observed);
       const moisture = fresh && valid(rh, '3') ? rh : null;
       const humidityDelta = moisture === null ? null : delta('humidity');
-      const pressureDelta = fresh && valid(hpa, '7') ? delta('pressure') : null;
+      const pressureReading = fresh ? quality.currentPressure(hpa) : null;
+      const pressureDelta = pressureReading === null ? null : delta('pressure');
       const pending = available => !fresh ? 'Last reading' : available ? 'Trend pending' : 'Unavailable';
       paint(humidity, humidityDelta === null ? pending(moisture !== null) : signed(humidityDelta) + ' pts in 3 h',
         drop(moisture), moisture === null);
-      paint(pressure, pressureDelta === null ? pending(valid(hpa, '7')) : signed(pressureDelta) + ' hPa in 3 h',
-        gauge(pressureDelta), pressureDelta === null);
-      const state = fresh && valid(radiation, '6') ? daylight(forecast, Date.now()) : null;
-      paint(solar, !fresh ? 'Last reading' : !valid(radiation, '6') ? 'Unavailable' :
-        state?.caption || 'Sun times unavailable', sun(state), !state);
+      paint(pressure, pressureDelta === null ? pending(pressureReading !== null) : signed(pressureDelta) + ' hPa in 3 h',
+        gauge(pressureReading), pressureReading === null);
+      const irradiance = fresh && valid(radiation, '6') ? radiation : null;
+      const state = irradiance === null ? null : daylight(forecast, Date.now());
+      paint(solar, !fresh ? 'Last reading' : irradiance === null ? 'Unavailable' :
+        state?.caption || 'Sun times unavailable', sun(irradiance, state?.night), irradiance === null);
       const pair = fresh ? spread(point, air) : null;
       dew.graphic.toggleAttribute('data-muted', !pair);
       dew.graphic.innerHTML = pair ?
         '<span class="dew-air">Air ' + air.toFixed(1) + '°</span><div style="--dew:' + pair.dew + '%;--air:' + pair.air +
         '%"></div><span class="dew-label">Dew</span>' : '';
     }
-    return { update, details: [humidity, pressure, solar, dew].map(d => d.detail.id) };
+    return { update, details: [humidity, pressure, solar, dew].map(d => d.detail.id).concat(scaleNotes) };
   }
   return { change, daylight, spread, mount };
 });

@@ -1122,15 +1122,15 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outlin
 }
 </style>
 <link href="/history.css?v=7" rel="stylesheet"/>
-<script src="/sensor-quality.js?v=1"></script>
+<script src="/sensor-quality.js?v=2"></script>
 <script src="/temperature-colours.js?v=1"></script>
 <script defer src="/history-chart.js?v=12"></script>
 <script defer src="/solar-chart.js?v=1"></script>
 <script defer src="/power-chart-controls.js?v=1"></script>
 <script defer src="/station-power-chart.js?v=3"></script>
 <script defer src="/reading-trends.js?v=1"></script>
-<script defer src="/weather-dials.js?v=1"></script>
-<script defer src="/instruments.js?v=2"></script>
+<script defer src="/weather-dials.js?v=3"></script>
+<script defer src="/instruments.js?v=4"></script>
 <script defer src="/replay.js?v=1"></script>
 <script defer src="/water-instruments.js?v=1"></script>
 <script defer src="/history.js?v=25"></script>
@@ -1155,7 +1155,7 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outlin
 <script defer src="/vendor/leaflet/leaflet.js"></script>
 <script defer src="/radar.js?v=4"></script>
 <link rel="stylesheet" href="/theme-palette.css?v=1">
-<link rel="stylesheet" href="/instruments.css?v=3">
+<link rel="stylesheet" href="/instruments.css?v=4">
 <link rel="stylesheet" href="/replay.css?v=1">
 </head>
 <body class="current-page">
@@ -1262,16 +1262,36 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outlin
 <div class="current-reading-heading"><span class="current-reading-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="m15.5 8.5-2.1 4.9-4.9 2.1 2.1-4.9 4.9-2.1Z"/></svg></span><span class="current-reading-label">Wind direction</span></div>
 <div class="current-reading-body bearing-body">
   <div class="value current-reading-value"><span id="windDirDegVal">--</span><span class="unit-suffix" id="windDirDegValUnit">° <span class="subtle">(<span id="windDirTextVal">--</span>)</span></span></div>
-  <div class="current-reading-detail" id="windFrom"><span id="windLong"></span><span id="windShort"></span></div>
+  <div class="current-reading-detail" id="windFrom" role="group"><span id="windLong"></span><span id="windShort"></span></div>
   <svg id="windCompass" viewBox="0 0 88 88" aria-hidden="true" focusable="false">
-    <circle cx="44" cy="44" r="28" stroke="currentColor" fill="none" opacity=".5"/>
-    <g id="windTicks" stroke="currentColor"></g>
-    <text x="44" y="11">N</text><text x="81" y="48">E</text><text x="44" y="86">S</text><text x="7" y="48">W</text>
-    <g id="windNeedle" visibility="hidden">
-      <path d="M44 17 51 46 44 43 37 46Z" fill="var(--accent)"/>
-      <path d="M44 66 37 46 44 43 51 46Z" fill="var(--accent)" opacity=".32"/>
+    <defs>
+      <radialGradient id="windFace" cx=".5" cy=".4" r=".6">
+        <stop stop-color="#24495b"/><stop offset=".76" stop-color="#142f43"/><stop offset="1" stop-color="#102739"/>
+      </radialGradient>
+      <linearGradient id="windRim" x2=".3" y2="1">
+        <stop stop-color="#a6c6d8"/><stop offset=".5" stop-color="#426479"/><stop offset="1" stop-color="#668ca2"/>
+      </linearGradient>
+      <linearGradient id="windBlade" x2=".25" y2="1">
+        <stop stop-color="#cafff6"/><stop offset="1" stop-color="#61e1d2"/>
+      </linearGradient>
+      <linearGradient id="windArc">
+        <stop stop-color="#4bbdb9"/><stop offset=".5" stop-color="#91fff0"/><stop offset="1" stop-color="#4bbdb9"/>
+      </linearGradient>
+    </defs>
+    <circle cx="44" cy="44" r="42" fill="url(#windFace)" stroke="url(#windRim)"/>
+    <circle cx="44" cy="44" r="22" fill="none" stroke="#96b1c6" stroke-width=".7" opacity=".3"/>
+    <g id="windTicks" stroke="#d4e9f8"></g>
+    <g text-anchor="middle" font-size="10.5" font-weight="700" fill="#d1e2ef">
+      <text x="44" y="18.5" fill="#90efe0">N</text><text x="73.5" y="47.8">E</text>
+      <text x="44" y="77.5">S</text><text x="14.5" y="47.8">W</text>
     </g>
-    <circle cx="44" cy="44" r="3.6" fill="var(--text)" stroke="var(--surface)" stroke-width="1.5"/>
+    <g id="windNeedle" visibility="hidden">
+      <path d="M30 83.6a42 42 0 0 0 28 0" stroke="url(#windArc)" stroke-width="2.7" stroke-linecap="round" fill="none"/>
+      <path d="M44 25 46.5 48H41.5Z" fill="#88d7d1"/>
+      <circle cx="44" cy="25" r="2.6" fill="#88d7d1"/>
+      <path d="M44 66 34.5 42 44 46.5 53.5 42Z" fill="url(#windBlade)"/>
+      <path d="M44 66V46.5L53.5 42Z" fill="#32b8b2"/>
+    </g>
   </svg>
 </div>
 </div>
@@ -1834,7 +1854,7 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outlin
 
       // Keep the established Current-only 1.9 hPa display correction. Screening
       // happens first against the original station reading, just as in history.
-      const pressure = valid(pressureRaw) ? pressureRaw - 1.9 : null;
+      const pressure = WeatherQuality.currentPressure(pressureRaw);
       put('pressureVal', pressure, 1, '', 'var(--pressure-high)');
       const batteryColor = batteryVoltageVal < 12.5 ? 'var(--battery-bad)' : 'var(--battery-good)';
       put('batteryVal', batteryVoltageVal, 1, ' V', batteryColor);

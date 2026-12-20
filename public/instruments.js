@@ -5,7 +5,7 @@
   const valid = Number.isFinite;
   let latest, estimate, series = [], staleTimer, lastAngle, forecast;
   const dials = window.MooreWeatherDials?.mount();
-  const from = ['north','north-north-east','north-east','east-north-east','east','east-south-east','south-east','south-south-east',
+  const directions = ['north','north-north-east','north-east','east-north-east','east','east-south-east','south-east','south-south-east',
     'south','south-south-west','south-west','west-south-west','west','west-north-west','north-west','north-north-west'];
 
   function shape(parent, tag, attributes) {
@@ -13,12 +13,20 @@
     for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
     parent.append(node);
   }
-  for (let i = 0; i < 32; i++) {
-    shape(byId('windTicks'), 'line', { x1:44, x2:44, y1:16, y2:i % 4 ? 18.5 : 21, opacity:i % 4 ? .5 : .9,
-      transform:'rotate(' + i * 11.25 + ' 44 44)' });
+  // Keep all 16 compass sectors distinct when the smallest dial hides subdivisions.
+  const windTicks = byId('windTicks');
+  for (let i = 0; i < 64; i++) {
+    const cardinal = i % 16 === 0, major = i % 8 === 0, sector = i % 4 === 0;
+    shape(windTicks, 'line', {
+      class: sector ? 'sector-tick' : i % 2 ? 'fine-tick' : 'minor-tick',
+      x1:44, x2:44, y1:4.5, y2:cardinal ? 8.5 : major ? 8 : sector ? 7.5 : 6.5,
+      'stroke-width':cardinal ? 1.9 : major ? 1.6 : sector ? 1.2 : .85,
+      opacity:major ? 1 : sector ? .8 : .5, transform:'rotate(' + i * 360 / 64 + ' 44 44)'
+    });
   }
 
-  // This is a wind-from bearing. Take the shortest route when crossing north.
+  // Rotate by the measured wind-from bearing. At 0° the SVG already points
+  // south, with its tail in the north. Take the shortest path across north.
   function wind(degrees, speed, fresh) {
     const dial = byId('windCompass'), needle = byId('windNeedle');
     const active = fresh && valid(degrees) && valid(speed) && speed > 0;
@@ -29,12 +37,13 @@
       lastAngle = previous + ((degrees - previous) % 360 + 540) % 360 - 180;
       needle.style.transform = 'rotate(' + lastAngle + 'deg)';
     } else lastAngle = undefined;
-    const direction = valid(degrees) ? from[Math.round(degrees / 22.5) % 16] : '';
-    const word = !fresh ? 'Last reading' : speed === 0 ? 'Calm' : active ? 'From the ' + direction : 'Unavailable';
-    const short = valid(degrees) ? byId('windDirTextVal').textContent : '';
-    byId('windLong').textContent = word;
-    byId('windShort').textContent = active ? 'From ' + short : speed === 0 && fresh ? 'Calm' + (short ? ' · ' + short : '') : short || '—';
-    byId('windFrom').setAttribute('aria-label', word);
+    const status = !fresh ? 'Last reading' : speed === 0 ? 'Calm' : 'Unavailable';
+    const route = active ? getWindDirection(degrees) + ' to ' + getWindDirection(degrees + 180) : '';
+    const sector = Math.round(degrees / 22.5) % 16;
+    byId('windLong').textContent = active ? 'From ' + route : status;
+    byId('windShort').textContent = active ? route : status;
+    byId('windFrom').setAttribute('aria-label', active ?
+      'From the ' + directions[sector] + ' towards the ' + directions[(sector + 8) % 16] : status);
   }
 
   // Only the two current temperatures and the linked feels-like value use the

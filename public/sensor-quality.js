@@ -57,7 +57,13 @@
     return { ...screenValues(fields.slice(2, 31), currentSensors), observedAt: date.replaceAll('/', '-') + 'T' + time + '+10:00' };
   }
 
-  const api = { policy, sensors, currentSensors, dailySensors, numeric, validSensorValue, screenValues, parseCurrent };
+  // Live number and gauge only. History, trend differences and the logger
+  // retain their recorded values, including the existing elevation allowance.
+  function currentPressure(raw) {
+    return validSensorValue(raw, '7') ? Number((raw - 1.9).toFixed(1)) : null;
+  }
+
+  const api = { currentPressure, policy, sensors, currentSensors, dailySensors, numeric, validSensorValue, screenValues, parseCurrent };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.WeatherQuality = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

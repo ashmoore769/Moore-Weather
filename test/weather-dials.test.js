@@ -52,14 +52,14 @@ function forecast(now) {
 }
 test('sunrise, midday and sunset are interpreted in Brisbane time, across UTC midnight', () => {
   const state = now => daylight(forecast(now), now);
-  assert.deepEqual(state(noon), { fraction: .5, caption: '6h 0m to sunset' });
-  assert.equal(state(noon - 6 * hour).fraction, 0);
+  assert.deepEqual(state(noon), { night: false, caption: '6h 0m to sunset' });
+  assert.equal(state(noon - 6 * hour).night, false);
   assert.equal(state(noon - 7 * hour).caption, '1h 0m to sunrise');
   assert.equal(state(noon + 6 * hour - 1).caption, '1m to sunset');
-  assert.deepEqual(state(noon + 6 * hour), { fraction: null, caption: '12h 0m to sunrise' });
+  assert.deepEqual(state(noon + 6 * hour), { night: true, caption: '12h 0m to sunrise' });
   const night = noon + 7 * hour, last = forecast(night);
   last.daily.pop();
-  assert.deepEqual(daylight(last, night), { fraction: null, caption: 'After sunset' });
+  assert.deepEqual(daylight(last, night), { night: true, caption: 'After sunset' });
 });
 test('withhold daylight for old, absent, wrong-day or inverted forecast times', () => {
   assert.equal(daylight(null, noon), null);
@@ -72,7 +72,7 @@ test('withhold daylight for old, absent, wrong-day or inverted forecast times', 
   }
 });
 
-test('mounted dials clear stale markers and distinguish zero readings from unavailable ones', t => {
+function mountDials(t) {
   const byId = {};
   function element() {
     return {
@@ -91,11 +91,71 @@ test('mounted dials clear stale markers and distinguish zero readings from unava
   t.after(() => { delete global.document; });
   t.mock.method(Date, 'now', () => noon);
   const dials = require('../public/weather-dials').mount();
+  const [humidity, pressure, solar, dew] = Object.values(byId).map(v => v.body.children[0].children);
+  return { dials, humidity, pressure, solar, dew };
+}
+
+test('live pressure follows the corrected number, with or without a three-hour trend', t => {
+  const { dials, pressure } = mountDials(t);
+  const [detail, dial, scale] = pressure;
+  assert.match(scale.textContent, /995 to 1035 hPa/);
+  assert.match(scale.textContent, /Fish at 1020 hPa/);
+  function read(raw, series = []) {
+    dials.update([0, 0, 0, 26, 0, 0, raw], series, noon, true, null);
+    assert.match(dial.innerHTML, /class="pressure-fish" transform="rotate\(22\.5 48 53\)"/);
+    return dial.innerHTML.match(/class="pressure-needle" transform="rotate\(([-.0-9]+)/)?.[1];
+  }
+  assert.equal(read(1020.6), '16.65'); // 1018.7 hPa, 59.25% of the arc
+  assert.equal(detail.textContent, 'Trend pending');
+  assert.equal(dial['data-muted'], false);
+  assert.equal(read(1020.6, [history()]), '16.65');
+  assert.equal(detail.textContent, '+1.8 hPa in 3 h');
+  assert.equal(read(1021.9), '22.50'); // At 1020 displayed the needle meets the fish.
+  for (const [raw, angle] of [[996.9, '-90.00'], [1016.9, '0.00'], [1036.9, '90.00'],
+    [980, '-90.00'], [1050, '90.00'], [810, undefined], [null, undefined]]) assert.equal(read(raw), angle);
+  assert.equal(detail.textContent, 'Unavailable');
+});
+
+test('irradiance, not time of day, sets the daytime position and the same arch stays at night', t => {
+  const { dials, solar } = mountDials(t);
+  const [detail, dial, scale] = solar;
+  assert.match(scale.textContent, /0 to 1500 W\/m²/);
+  function read(value, times = forecast(noon)) {
+    dials.update([0, 0, 0, 26, 0, value, 1011], [], Date.now(), true, times);
+    assert.match(dial.innerHTML, /url\(#sun-path\)/);
+    return dial.innerHTML.match(/class="solar-marker" transform="translate\(([^)]+)/)?.[1];
+  }
+  assert.equal(read(0), '10.00 54.00');
+  assert.match(dial.innerHTML, /stop-color="#ffe7ab"/);
+  assert.doesNotMatch(dial.innerHTML, /solar-moon/);
+  assert.equal(read(750), '48.00 16.00');
+  assert.equal(read(1500), '86.00 54.00');
+  assert.equal(read(1700), '86.00 54.00');
+  assert.equal(read(750, null), '48.00 16.00');
+  assert.equal(detail.textContent, 'Sun times unavailable');
+  assert.equal(read(2200), undefined);
+  const night = noon + 7 * hour;
+  Date.now.mock.mockImplementation(() => night);
+  assert.equal(read(3, forecast(night)), '10.00 54.00');
+  assert.match(dial.innerHTML, /solar-moon/);
+  assert.match(dial.innerHTML, /stop-color="#b7dafe"/);
+  assert.doesNotMatch(dial.innerHTML, /#eba878|#ffe7ab|#fa9967/);
+  assert.equal(detail.textContent, '11h 0m to sunrise');
+  assert.equal(read(null, forecast(night)), undefined);
+  assert.doesNotMatch(dial.innerHTML, /solar-moon/);
+  const sunrise = noon + 18 * hour;
+  Date.now.mock.mockImplementation(() => sunrise);
+  assert.equal(read(0, forecast(sunrise)), '10.00 54.00');
+  assert.match(dial.innerHTML, /stop-color="#ffe7ab"/);
+  assert.doesNotMatch(dial.innerHTML, /solar-moon|#b7dafe/);
+});
+
+test('mounted dials clear stale markers and distinguish zero readings from unavailable ones', t => {
+  const { dials, humidity, pressure, solar, dew } = mountDials(t);
   const values = [0, 0, 0, 26, 0, 0, 1011];
   values[19] = 12;
   const series = [history(), history('humidity')];
   dials.update(values, series, noon, true, forecast(noon));
-  const [humidity, pressure, solar, dew] = Object.values(byId).map(v => v.body.children[0].children);
   assert.equal(humidity[0].textContent, '−18.0 pts in 3 h');
   assert.equal(humidity[1]['data-muted'], false);
   assert.equal(pressure[0].textContent, '+1.8 hPa in 3 h');
@@ -106,6 +166,8 @@ test('mounted dials clear stale markers and distinguish zero readings from unava
     assert.equal(detail.textContent, 'Last reading');
     assert.equal(dial['data-muted'], true);
   }
+  assert.doesNotMatch(pressure[1].innerHTML, /pressure-needle/);
+  assert.doesNotMatch(solar[1].innerHTML, /solar-marker|solar-moon/);
   assert.equal(dew[1].innerHTML, '');
   dials.update([], series, noon, true, null);
   for (const [detail] of [humidity, pressure, solar]) assert.equal(detail.textContent, 'Unavailable');
