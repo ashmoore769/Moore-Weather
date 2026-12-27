@@ -13,7 +13,7 @@
   const fixed = (n, unit = '') => valid(n) ? n.toFixed(1) + unit : '—';
   const change = n => valid(n) ? (Math.abs(n) < .05 ? '0.0' : (n > 0 ? '+' : '−') + fixed(Math.abs(n))) : '—';
   const fault = (id, message = '') => window.dispatchEvent(new CustomEvent('mw-fault', { detail:{ id, message } }));
-  const archive = card.querySelector('.soil-archive'), explorer = $('soilExplorer'), toggle = $('soilToggle');
+  const archive = card.querySelector('.soil-archive'), toggle = $('soilToggle');
   const play = $('soilPlay'), slider = $('soilDay'), eventList = $('soilEvent'), events = $('soilEvents');
   const returns = card.querySelectorAll('.soil-return'), ranges = card.querySelectorAll('[data-days]');
   const rows = [0, ...DEPTHS].map(depth => {
@@ -31,7 +31,7 @@
     return { row, depth, cells };
   });
   let history = null, inspected = null, span = 30, visibleDays = [], timer = null;
-  let loading = false, nextRead = 0, near = false, wide = false, expanded = false;
+  let loading = false, nextRead = 0, near = false;
   let observation = null, eventRequest = null;
   const eventCache = new Map();
 
@@ -161,6 +161,7 @@
   function selectDay(index) {
     inspected = index === null ? null : history.days.length - visibleDays.length + index;
     const selected = index ?? visibleDays.length - 1, day = visibleDays[selected];
+    if (index !== null) toggle.setAttribute('aria-expanded','true');
     slider.value = selected;
     $('soilCursor').style.left = (selected + .5) * 100 / visibleDays.length + '%';
     $('soilDate').textContent = (index === null ? 'Latest day · ' : '') + dayName.format(day.t);
@@ -174,14 +175,13 @@
     timer = null;
     play.textContent = '▶ Play';
   }
-  function showChart() {
-    toggle.hidden = wide;
-    toggle.setAttribute('aria-expanded', String(wide || expanded));
-    explorer.hidden = !(wide || expanded);
-    if (explorer.hidden && inspected !== null) { pause(); selectDay(null); }
-  }
-  toggle.addEventListener('click', () => { expanded = !expanded; showChart(); });
-  new ResizeObserver(([entry]) => { wide = entry.contentRect.width >= 840; showChart(); }).observe(card);
+  // Container queries own the responsive layout. Toggling visibility in
+  // a resize observer changes the very card being measured in WebKit.
+  toggle.addEventListener('click', () => {
+    const open = toggle.getAttribute('aria-expanded') !== 'true';
+    toggle.setAttribute('aria-expanded', String(open));
+    if (!open) { pause(); selectDay(null); }
+  });
   ranges.forEach(b => b.addEventListener('click', () => {
     pause();
     span = Number(b.dataset.days);
@@ -285,7 +285,7 @@
     if (inspected < 0 || (inspected !== null && span === 30 && inspected < data.days.length - span)) inspected = null;
     const usable = DEPTHS.some(d => valid(data.profiles[d].p5));
     archive.hidden = !usable;
-    if (usable) { showChart(); drawHistory(); }
+    if (usable) drawHistory();
     else { inspected = null; paintRows(); }
     $('soilCoverage').textContent = 'Daily moisture records over 12 months · ' + DEPTHS.map(d =>
       d + ' cm ' + data.profiles[d].count + '/' + data.days.length).join(' · ');

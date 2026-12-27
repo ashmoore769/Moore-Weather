@@ -94,6 +94,7 @@
 .soil-guide { padding:12px 0; gap:5px 16px; justify-content:center; }
 .soil-guide i { display:inline-block; width:2px; height:12px; margin:0 7px -2px 0; background:var(--text); }
 #soilToggle { width:100%; margin:0 0 10px; min-height:44px; }
+#soilToggle[aria-expanded=false] + #soilExplorer { display:none; }
 #soilToggle span { margin-left:6px; display:inline-block; }
 #soilToggle[aria-expanded=true] span { transform:rotate(180deg); }
 .soil-archive { --chart:245px; margin-top:3px; }
@@ -141,6 +142,8 @@
 .current-soil thead { color:var(--muted); }
 .current-soil td[data-rise] { color:#8ad0ff; font-weight:700; }
 @container soil-profile (min-width:840px) {
+  #soilToggle { display:none; }
+  #soilToggle[aria-expanded=false] + #soilExplorer { display:block; }
   .soil-comparison { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.1fr); gap:4px 3%; align-items:start; }
   .soil-comparison > p { grid-column:1; }
   .soil-comparison > table { grid-column:2; grid-row:1 / 4; margin:0; }
