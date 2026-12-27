@@ -30,6 +30,10 @@
   function dialArc(share, radius) {
     return 'M' + dialPoint(0, radius).join(' ') + 'A' + radius + ' ' + radius + ' 0 ' + (share > 2/3 ? 1 : 0) + ' 1 ' + dialPoint(share, radius).join(' ');
   }
+  // Sensor 1 uses AirData channel 103, the average pulse frequency in Hz.
+  // Keep kmhPerHz in sync with the logger's multiplier for this channel.
+  const kmhPerHz = 3.88, pulsesPerTurn = 2;
+  const turnsPerSecond = speed => speed / (kmhPerHz * pulsesPerTurn);
   // Three cups on a level rotor, seen from a little above. Each cup is a solid
   // of revolution: a round lip narrowing to a blunt nose that leads the turn.
   // Its outline is the furthest reach of its slices in each screen direction.
@@ -40,7 +44,7 @@
     return {along:cupLength * s, radius:cupSize * (1 - s ** 2.1) ** .6};
   });
   const compass = Array.from({length:36}, (_,i) => [Math.cos(i * Math.PI / 18), Math.sin(i * Math.PI / 18)]);
-  function rotor(angle, blur = 0) {
+  function rotor(angle, sweep = 0) {
     const {tilt} = orbit, facing = Math.sqrt(1 - tilt * tilt);
     const at = a => [orbit.x + orbit.radius * Math.cos(a), orbit.y + orbit.radius * tilt * Math.sin(a)];
     const cups = Array.from({length:3}, (_,i) => {
@@ -70,11 +74,11 @@
       return {index:i, depth:Math.sin(a), arm:'M' + orbit.x + ' ' + orbit.y + 'L' + fixed(cx) + ' ' + fixed(cy),
         shell:'M' + outline.join('L') + 'Z', lip, open:Math.cos(a) > 0};
     }).sort((a,b) => a.depth - b.depth);
-    // A faint wake follows each cup and lengthens with the wind. Five strokes
-    // share a start, so they fade and taper towards the tail.
-    const wake = [1,2,3,4,5].map(step => blur <= 0 ? '' : [0,1,2].map(i => {
-      const from = angle + i * Math.PI * 2 / 3, reach = 1.5 * blur * step / 5;
-      return 'M' + [0,1,2,3,4].map(k => at(from + reach * k / 4).map(fixed).join(' ')).join('L');
+    // A faint wake covers the angle each cup has just swept, up to the next
+    // cup. Five strokes share a start, so they fade and taper towards the tail.
+    const wake = [1,2,3,4,5].map(step => sweep <= 0 ? '' : [0,1,2].map(i => {
+      const from = angle + i * Math.PI * 2 / 3, reach = Math.min(sweep, Math.PI * 2 / 3) * step / 5;
+      return 'M' + [0,1,2,3,4,5,6,7,8].map(k => at(from + reach * k / 8).map(fixed).join(' ')).join('L');
     }).join(''));
     return {arms:cups.map(c => c.arm).join(''), cups, wake};
   }
@@ -127,6 +131,9 @@
       <path d="M40 38H48V50Q48 53 45.8 53.6H42.2Q40 53 40 50Z" fill="url(#mastSteel)"/>
       <path d="M40 44.6H48V47.2H40Z" fill="#1c8c88"/>
     </g>
+    <g class="anemometer-blur" opacity="0" fill="none" stroke="#bff5ee">
+      ${[17,14,11,8,5].map((width,i) => `<ellipse cx="${orbit.x}" cy="${orbit.y}" rx="${orbit.radius}" ry="${orbit.radius * orbit.tilt}" stroke-width="${width}" stroke-opacity="${.06 + i * .03}"/>`).join('')}
+    </g>
     <g class="anemometer-wake" fill="none" stroke="#bff5ee" stroke-opacity=".07" stroke-linecap="round" stroke-linejoin="round">
       ${wake.map((d,i) => `<path d="${d}" stroke-width="${10 - 1.7 * i}"/>`).join('')}
     </g>
@@ -142,7 +149,8 @@
     </g>
     ${cup(cups[1])}${cup(cups[2])}${marker}
     <g text-anchor="middle" font-weight="700"><text x="26.5" y="71">0</text><text x="${limit < 100 ? 60 : 58.5}" y="71">${limit}</text></g>`;
-    return {svg, limit, note: `Three-cup anemometer. Speed scale 0 to ${limit} km/h.` + (gust === null ? '' : ' The gold diamond marks the peak gust.')};
+    const turns = speed > 0 ? ` Estimated average cup speed ${Math.round(turnsPerSecond(speed) * 60)} rpm.` : '';
+    return {svg, limit, note: `Three-cup anemometer. Speed scale 0 to ${limit} km/h.` + turns + (gust === null ? '' : ' The gold diamond marks the peak gust.')};
   }
 
   function driveRotor(win, doc, graphic) {
@@ -152,12 +160,23 @@
     // The rotor has a little inertia. It gathers and loses speed over a few
     // seconds, and coasts to a stop in a calm. The number and ring never lag.
     const settle = 1000, still = .25;
-    let angle = restAngle, target = null, turning = 0, visible = false, frame = null, last = null;
-    let arms, cups, wake;
-    const pace = speed => speed / (speed + 22);
+    // Three cups repeat every 120 degrees. Fade to a continuous sweep by
+    // 60 degrees per displayed frame, where the direction becomes ambiguous.
+    const persistence = 1 / 16, sharp = Math.PI / 8, smeared = Math.PI / 3;
+    let angle = restAngle, target = null, turning = 0, visible = false, frame = null, last = null, stride = 0;
+    let arms, cups, wake, ring, lastBlur;
     const moving = () => target !== null && (target > 0 || turning > 0);
     function paint() {
-      const shape = rotor(angle, frame === null ? 0 : pace(turning));
+      const t = clamp((stride - sharp) / (smeared - sharp), 0, 1);
+      const blur = fixed(t * t * (3 - 2 * t));
+      if (blur !== lastBlur) {
+        ring.setAttribute('opacity', blur);
+        for (const part of [...arms, ...cups]) part.setAttribute('opacity', fixed(1 - blur));
+        for (const trail of wake) trail.setAttribute('stroke-opacity', fixed(.07 * (1 - blur)));
+        lastBlur = blur;
+      }
+      if (blur === 1) return;
+      const shape = rotor(angle, turnsPerSecond(turning) * Math.PI * 2 * persistence);
       for (const arm of arms) arm.setAttribute('d', shape.arms);
       wake.forEach((trail, i) => trail.setAttribute('d', shape.wake[i]));
       shape.cups.forEach(({index, shell, lip, open}, i) => {
@@ -173,21 +192,27 @@
       if (frame !== null) win.cancelAnimationFrame(frame);
       frame = last = null;
       // Never replay old momentum after a pause or a missing reading.
-      turning = 0;
+      turning = stride = 0;
     }
     function tick(now) {
       if (last === null) last = now;
       const elapsed = now - last;
-      if (elapsed >= 32) {
-        const step = Math.min(elapsed, 100);
-        turning += (target - turning) * (1 - Math.exp(-step / settle));
+      // Thirty frames a second is smooth in a light wind. A faster turn gets sixty.
+      if (elapsed >= (turnsPerSecond(turning) > .5 ? 12 : 32)) {
+        // Integrate the eased speed over the frame so missed frames and
+        // different refresh rates cover the same angle, including spin-up.
+        const change = (target - turning) * -Math.expm1(-elapsed / settle);
+        turning += change;
         if (target === 0 && turning < still) {
           halt();
           paint();
           return;
         }
-        // Keep even high winds below one turn per second at this small size.
-        angle = (angle - step / 1000 * pace(turning) * Math.PI * 2) % (Math.PI * 2);
+        const average = target - change * settle / elapsed;
+        const turned = elapsed / 1000 * turnsPerSecond(average) * Math.PI * 2;
+        // Cover a dropped frame immediately, then ease back to sharp cups.
+        stride = turned + Math.max(0, Math.min(stride, smeared) - turned) * Math.exp(-elapsed / 150);
+        angle = (angle - turned) % (Math.PI * 2);
         paint();
         last = now;
       }
@@ -212,6 +237,8 @@
       arms = graphic.querySelectorAll('.anemometer-arms path');
       cups = graphic.querySelectorAll('.anemometer-cup');
       wake = graphic.querySelectorAll('.anemometer-wake path');
+      ring = graphic.querySelector('.anemometer-blur');
+      lastBlur = null;
       sync();
     };
   }
@@ -341,5 +368,5 @@
     doc.addEventListener('visibilitychange', () => { if (!doc.hidden) update(); });
     update();
   }
-  return {sample, anemometer, dialPoint, rotor, driveRotor, rain, litres, pan, mount};
+  return {sample, anemometer, dialPoint, turnsPerSecond, rotor, driveRotor, rain, litres, pan, mount};
 });

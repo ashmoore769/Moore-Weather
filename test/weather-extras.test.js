@@ -39,6 +39,10 @@ test('the speed ring and the separate peak marker share one scale', () => {
   assert.deepEqual(end(steady.svg), dialPoint(.5, 38.4));
   assert.deepEqual(marker(steady.svg), dialPoint(.7, 38.4));
   assert.match(steady.note, /0 to 50 km\/h/);
+  assert.match(steady.note, /193 rpm/);
+  assert.match(steady.svg, /class="anemometer-blur" opacity="0"/);
+  assert.equal(extras.turnsPerSecond(7.76), 1);
+  assert.doesNotMatch(anemometer(0, 5).note + anemometer(null, 5).note, /rpm/);
   const high = anemometer(25, 80);
   assert.match(high.note, /0 to 100 km\/h/);
   assert.deepEqual(end(high.svg), dialPoint(.25, 38.4));
@@ -90,8 +94,10 @@ test('the closed nose of every cup leads the turn', () => {
 test('the rotor gathers speed, coasts to a stop, and suspends for missing, hidden or reduced motion', () => {
   const path = () => ({setAttribute(key, value) {this[key] = value;}});
   const arms = [path(), path()], wake = Array.from({length:5}, path);
-  const cups = Array.from({length:3}, () => ({children:[path(), path(), path()], toggleAttribute(key, on) {this[key] = on;}}));
-  const graphic = {querySelectorAll:s => s.includes('arms') ? arms : s.includes('wake') ? wake : cups};
+  const cups = Array.from({length:3}, () => ({...path(), children:[path(), path(), path()], toggleAttribute(key, on) {this[key] = on;}}));
+  const ring = path();
+  const graphic = {querySelector:s => s === '.anemometer-blur' ? ring : null,
+    querySelectorAll:s => s.includes('arms') ? arms : s.includes('wake') ? wake : cups};
   const frames = new Map();
   let sequence = 0, clock = 0, intersect, visibility, preference;
   const reduced = {matches:false, addEventListener(name, fn) {preference = fn;}};
@@ -113,7 +119,7 @@ test('the rotor gathers speed, coasts to a stop, and suspends for missing, hidde
   }
   const wakeLength = () => wake[4].d.length && Math.hypot(...[0,1].map(i => {
     const n = wake[4].d.match(/-?[\d.]+/g).map(Number);
-    return n[8 + i] - n[i];
+    return n[16 + i] - n[i];
   }));
   const spin = extras.driveRotor(win, doc, graphic);
   spin(11);
@@ -123,7 +129,7 @@ test('the rotor gathers speed, coasts to a stop, and suspends for missing, hidde
   tick(0);
   const start = arms[0].d;
   tick(20);
-  assert.equal(arms[0].d, start, 'drawn at most thirty times a second');
+  assert.equal(arms[0].d, start, 'a slow rotor is drawn at most thirty times a second');
   tick(30);
   assert.notEqual(arms[0].d, start);
   assert.equal(arms[1].d, arms[0].d);
@@ -131,6 +137,51 @@ test('the rotor gathers speed, coasts to a stop, and suspends for missing, hidde
   for (let i = 0; i < 200; i++) tick(50);
   assert.ok(wakeLength() > early, 'the wake lengthens as the rotor gathers speed');
   assert.equal(cups.filter(cup => cup['data-lead']).length, 1);
+  // The cups turn at the sensor's rate: two pulses a turn, 3.88 km/h for one pulse a second.
+  const lead = () => {
+    const [x,y] = arms[0].d.split('M').slice(1)[cups.findIndex(cup => cup['data-lead'])].split('L')[1].split(' ').map(Number);
+    return Math.atan2((y - 37) / .43, x - 44);
+  };
+  const turnsOver = (seconds, fps = 60) => {
+    let turned = 0, from = lead();
+    for (let i = 0; i < seconds * fps; i++) {
+      tick(1000 / fps);
+      const to = lead();
+      turned += (from - to + 3 * Math.PI) % (2 * Math.PI) - Math.PI;
+      from = to;
+    }
+    return turned / (2 * Math.PI);
+  };
+  for (const [speed, turns] of [[7.76, 10], [15.52, 20], [38.8, 50]]) {
+    spin(speed);
+    turnsOver(12);
+    assert.ok(Math.abs(turnsOver(10) - turns) < .02, speed + ' km/h');
+  }
+  // Same speed, different refresh rate. At 40 km/h the cups move about
+  // 31 degrees per frame at 60 Hz, but over 60 degrees at 30 Hz.
+  spin(40);
+  turnsOver(8);
+  assert.ok(ring.opacity > 0 && ring.opacity < 1);
+  assert.ok(cups[0].opacity > 0);
+  tick(1000 / 30);
+  assert.equal(ring.opacity, 1);
+  assert.ok([...cups, ...arms].every(part => part.opacity === 0));
+  assert.ok(wake.every(trail => trail['stroke-opacity'] === 0));
+  turnsOver(2, 30);
+  assert.equal(ring.opacity, 1);
+  turnsOver(2);
+  assert.ok(cups[0].opacity > 0);
+  assert.ok(Math.abs(turnsOver(1) - 40 / 7.76) < .002);
+  spin(90);
+  turnsOver(5);
+  assert.equal(ring.opacity, 1);
+  spin(null);
+  assert.equal(ring.opacity, 0);
+  assert.equal(cups[0].opacity, 1);
+  spin(11);
+  turnsOver(12, 30);
+  assert.equal(cups[0].opacity, 1);
+  assert.ok(Math.abs(turnsOver(1, 30) - 11 / 7.76) < .002);
   // Calm: it coasts, then stops drawing altogether, without jumping back.
   spin(0);
   assert.equal(frames.size, 1);
