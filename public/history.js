@@ -68,9 +68,9 @@
     }
     if (plot) value.closest('.water-panel').style.setProperty('--water-colour', color(metric));
     const spark = document.createElement('span'); spark.className = 'history-spark'; spark.setAttribute('aria-hidden', 'true');
-    spark.innerHTML = '<svg viewBox="0 0 260 40" preserveAspectRatio="none"></svg><span class="history-spark-caption"><span>Loading history…</span><span class="history-arrow"><svg viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2 10 10 2M2 2h8v8"/></svg></span></span>';
+    spark.innerHTML = '<svg></svg><span class="history-spark-caption"><span>Loading history…</span><span class="history-arrow"><svg viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2 10 10 2M2 2h8v8"/></svg></span></span>';
     (plot || card).append(spark);
-    cards.push({ card, controls, spark, metric });
+    cards.push({ card, controls, spark, metric, svg: spark.querySelector(':scope > svg') });
   }
 
   const dialog = document.createElement('dialog');
@@ -148,22 +148,26 @@
       if (metric) for (const control of entry.controls) control.setAttribute('aria-label', `View ${metric.label.toLowerCase()} history`);
     }
   }
+  function fault(id, message = '') {
+    window.dispatchEvent(new CustomEvent('mw-fault', { detail: { id, message } }));
+  }
+  const stationCards = cards.filter(c => !/^(leslie|condamine|connolly)-/.test(c.metric));
   async function refreshTrends() {
     if (loadingTrends) return;
     loadingTrends = true;
     try {
       trendData = await getJson('/api/trends?view=' + (dailyPage ? 'daily' : 'current'), AbortSignal.timeout(20000));
       setCatalog(trendData);
-      for (const entry of cards.filter(c => !/^(leslie|condamine|connolly)-/.test(c.metric))) drawSpark(entry, trendData.series.find(s => s.metric.id === entry.metric));
+      for (const entry of stationCards) drawSpark(entry, trendData.series.find(s => s.metric.id === entry.metric));
       // Reuse this existing history response for the Weather Station Power composite.
       // No additional network call to the logger, server or chart API.
       if (!dailyPage) window.dispatchEvent(new CustomEvent('moore-weather-station-trends', { detail: { series: trendData.series, thermal: trendData.thermal } }));
       guideText.textContent = dailyPage ? '30-day trends' : '24-hour trends';
-      guideText.removeAttribute('title');
-    } catch (error) {
+      fault('trends');
+    } catch {
       if (!dailyPage) window.dispatchEvent(new Event('moore-weather-trends-unavailable'));
-      guideText.textContent = 'History unavailable'; guideText.title = error.message;
-      for (const { spark } of cards.filter(c => !/^(leslie|condamine|connolly)-/.test(c.metric))) { spark.querySelector(':scope > svg').replaceChildren(); spark.querySelector('.history-spark-caption span').textContent = 'History unavailable'; }
+      fault('trends', 'Weather graphs could not be refreshed. The dashboard will retry automatically.');
+      for (const entry of stationCards) drawSpark(entry, null);
     } finally { loadingTrends = false; }
   }
   function paths(svg, series, x, y, baseline, mini = false) {
@@ -186,10 +190,10 @@
       for (const p of segment) if (p.estimated || segment.length === 1) svg.append(svgNode('circle', { cx: x(p.t), cy: y(p.value), r: p.estimated ? 3.3 : 2, fill: p.estimated ? 'var(--surface)' : stroke, stroke, 'stroke-width': 1.5 }));
     }
     const latest = series.latest;
-    if (mini && latest) svg.append(svgNode('circle', { cx: x(latest.t), cy: y(latest.value), r: 2.5, fill: stroke }));
+    if (mini && latest && !latest.estimated) svg.append(svgNode('circle', { cx: x(latest.t), cy: y(latest.value), r: 2.5, fill: stroke }));
   }
   function drawWarwickPreview(entry, series) {
-    const svg = entry.spark.querySelector(':scope > svg'), width = Math.max(200, entry.spark.clientWidth), height = 174;
+    const svg = entry.svg, width = svg.clientWidth || 200, height = svg.clientHeight || 174;
     const left = 3, right = width - 4, top = 16, bottom = height - 22;
     svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
     svg.replaceChildren();
@@ -209,23 +213,38 @@
       svg.append(svgNode('text', { class: 'water-axis-label', x: x(t), y: height - 3, 'text-anchor': anchor }, dateFormat.format(t)));
     }
     entry.spark.querySelector('.history-spark-caption span').textContent = series.latest ?
-      '7 days · hourly · view history' : 'No readings in this window · references shown';
+      '7 days · hourly · view history' : '7 days · gauge references';
   }
   function drawSpark(entry, series) {
-    const { spark } = entry;
+    const { spark, svg } = entry;
     entry.series = series;
     if (entry.metric === 'condamine-warwick-level' && series) { drawWarwickPreview(entry, series); return; }
-    const svg = spark.querySelector(':scope > svg'), caption = spark.querySelector('.history-spark-caption span');
+    const caption = spark.querySelector('.history-spark-caption span');
     svg.replaceChildren();
-    if (!series?.latest) { caption.textContent = 'No readings in this window'; return; }
-    const [min, max] = WeatherChart.domain(series, false);
-    const x = t => 3 + (t - series.start) / (series.end - series.start) * 254;
-    const y = v => 36 - (v - min) / (max - min) * 32;
-    svg.append(svgNode('line', { x1: 0, x2: 260, y1: 38, y2: 38, stroke: 'currentColor', opacity: .12 }));
-    paths(svg, series, x, y, 38, true);
+    if (!series?.latest) { caption.textContent = '—'; return; }
+    const width = svg.clientWidth, height = svg.clientHeight;
+    if (!width || !height) return;
+    svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+    const scale = WeatherChart.previewScale(series, {
+      currentPressure: dailyPage ? null : window.WeatherQuality?.currentPressure,
+      ceiling: entry.ceiling, width
+    });
+    const {left, right, bottom, y, labels} = WeatherChart.previewLayout(width, height, scale);
+    const x = t => left + (t - series.start) / (series.end - series.start) * (right - left);
+    for (const label of labels) {
+      const full = entry.ceiling && label.value === 100;
+      svg.append(svgNode('line', { class: full ? 'preview-guide full-supply' : 'preview-guide',
+        x1: left, x2: right, y1: label.lineY, y2: label.lineY }));
+      svg.append(svgNode('text', { class: 'preview-tick', x: label.x, y: label.y,
+        dy: '.34em', 'font-size': label.size }, label.text));
+    }
+    paths(svg, series, x, y, bottom, true);
     if (series.metric.reporting === 'published') { caption.textContent = '30 days · council reports'; return; }
     const stale = series.end - series.latest.t > series.intervalSeconds * 2000;
-    caption.textContent = stale ? 'Last ' + timeFormat.format(series.latest.t) + ' · gaps' : series.resolution === 'daily' ? '30 days · daily' : series.resolution === 'hourly' ? (['condamine-warwick-level', 'condamine-level'].includes(series.metric.id) ? '7 days · hourly' : '24 hours · hourly') : series.metric.id === 'rain' ? '24 hours · 10-min totals' : '24 hours · 10 min';
+    caption.textContent = stale ? 'Last · ' + dateFormat.format(series.latest.t) + ' ' + timeFormat.format(series.latest.t) :
+      series.resolution === 'daily' ? '30 days · daily' : series.resolution === 'hourly' ?
+        (series.metric.id === 'condamine-level' ? '7 days · hourly' : '24 hours · hourly') :
+        series.metric.id === 'rain' ? '24 hours · 10-min totals' : '24 hours · 10 min';
   }
   const ranges = { '10m': [[5, '5 hours'], [12, '12 hours'], [24, '24 hours'], [48, '2 days'], [168, '7 days']], hourly: [[5, '5 hours'], [12, '12 hours'], [24, '24 hours'], [168, '7 days'], [720, '30 days']], daily: [[168, '7 days'], [720, '30 days'], [2160, '90 days'], [8760, '1 year'], [17520, '2 years']] };
   function configure() {
@@ -407,7 +426,7 @@
     if (items.some(item => item[3]) && !m.water && m.id !== 'rain') notes.push('Dates beneath temperature extremes identify the recording period; exact occurrence times are not stored.');
     if (m.id === 'leslie-storage' && items.some(item => item[3]?.dateOnly)) notes.push('Daily extreme dates are supplied by Sunwater; exact occurrence times are not published.');
     if (valid.some(p => p.estimated)) notes.push('Hollow markers identify interpolated records.');
-    if (m.id === 'pressure') notes.push('Recorded station pressure is shown. The live card currently applies a separate −1.9 hPa display correction.');
+    if (m.id === 'pressure') notes.push('This graph shows recorded station pressure. The live reading and its preview use a −1.9 hPa display correction.');
     if (m.id === 'rain') {
       notes.push(`Each bar is a ${s.resolution === '10m' ? '10-minute' : s.resolution === 'hourly' ? 'one-hour' : '24-hour'} rainfall total. The summary adds recorded bars in the displayed range.`);
       if (s.points.length) notes.push(`Rainfall recording periods: ${stamp(s.points[0].t - s.intervalSeconds * 1000)} to ${stamp(s.points.at(-1).t)}.`);
@@ -668,17 +687,16 @@
     }
     badge.dataset.state = !difference ? 'unavailable' : stale ? 'stale' : difference.difference > 0 ? 'below' : difference.difference < 0 ? 'above' : 'at';
     $('warwickBridgeContext').textContent = (difference && stale ? 'Last available · ' : '') + (lastBridgeReference?.name || 'McCahon Bridge');
-    badge.title = (difference?.text || 'River reading unavailable') + ' · ' +
-      (lastBridgeReference ? lastBridgeReference.name + ' · ' + lastBridgeReference.level.toFixed(2) + 'm gauge reference' : 'Awaiting bridge reference') +
-      (difference && stale ? (lastBridgeReading?.lastAvailable ? ' · Last available; newest observation unavailable' : ' · Last available') : '');
+    badge.title = [difference?.text, lastBridgeReference && lastBridgeReference.name + ' · ' +
+      lastBridgeReference.level.toFixed(2) + 'm gauge reference', difference && stale && 'Last available'].filter(Boolean).join(' · ');
   }
-  const waterResize = new ResizeObserver(entries => {
-    for (const resize of entries) {
-      const entry = cards.find(c => c.spark === resize.target);
-      if (entry?.series) drawWarwickPreview(entry, entry.series);
+  const previewResize = new ResizeObserver(entries => {
+    for (const {target} of entries) {
+      const entry = cards.find(c => c.svg === target);
+      if (entry?.series) drawSpark(entry, entry.series);
     }
   });
-  for (const entry of cards.filter(c => c.metric === 'condamine-warwick-level')) waterResize.observe(entry.spark);
+  for (const entry of cards) previewResize.observe(entry.svg);
   function renderWaterTimes(readings) {
     const metricFor = new Map(waterBindings);
     for (const group of document.querySelectorAll('[data-water-times]')) {
@@ -700,24 +718,41 @@
       }
     }
   }
+  let lastWater;
+  function showWater(data, offline = false) {
+    const readings = data?.readings || {};
+    const ceiling = WeatherChart.storageCeiling(data?.series || []);
+    const delayedSites = new Set();
+    for (const [element, id] of waterBindings) {
+      const row = readings[id], metric = data?.catalog.find(m => m.id === id);
+      const council = id.startsWith('connolly-');
+      const maxAge = council ? 14 * 86400000 : id === 'condamine-warwick-level' ? 30 * 60000 : 3 * 3600000;
+      const usable = Number.isFinite(row?.value) && Number.isFinite(row?.t);
+      const delayed = offline || !usable || row.lastAvailable || row.latestValueAvailable === false || Date.now() - row.t > maxAge;
+      if (delayed) delayedSites.add(metric?.label.split(/ — | - /)[0] || element);
+      $(element).textContent = usable ? row.value.toLocaleString('en-AU', { maximumFractionDigits: metric?.precision }) : '—';
+      const updated = $(element + 'Time');
+      if (updated) {
+        updated.textContent = !usable ? '—' : council ?
+          (delayed ? 'Last available council report · ' : 'Council report · ') + fullDateFormat.format(row.t) :
+          (delayed ? 'Last available · ' : 'Updated · ') + stamp(row.t);
+        updated.dataset.reportText = updated.textContent;
+      }
+      const entry = cards.find(c => c.metric === id);
+      if (entry) {
+        entry.ceiling = id.endsWith('-storage') ? ceiling : undefined;
+        drawSpark(entry, data?.series.find(s => s.metric.id === id));
+      }
+    }
+    renderWaterTimes(readings);
+    return [...delayedSites];
+  }
   async function refreshWater() {
     if (!$('localWater') || loadingWater) return;
     loadingWater = true;
     try {
       const data = await getJson('/api/water', AbortSignal.timeout(20000));
-      for (const [element, id] of waterBindings) {
-        const row = data.readings[id];
-        $(element).textContent = Number.isFinite(row?.value) ? row.value.toLocaleString('en-AU', { maximumFractionDigits: data.catalog.find(m => m.id === id).precision }) : '—';
-        const updated = $(element + 'Time');
-        if (updated) updated.textContent = id.startsWith('connolly-') ?
-          (Number.isFinite(row?.value) ? (row.lastAvailable ? 'Last available council report · ' : 'Council report · ') + fullDateFormat.format(row.t) + (row.lastAvailable ? ' · latest report unavailable' : Date.now() - row.t > 14 * 86400000 ? ' · awaiting newer report' : '') : 'Awaiting council report') :
-          Number.isFinite(row?.value) ? (row.lastAvailable || Date.now() - row.t > (id === 'condamine-warwick-level' ? 30 * 60000 : 3 * 3600000) ? 'Last available · ' : 'Updated · ') + stamp(row.t) + (row.lastAvailable ? ' · newest observation unavailable' : '') : 'Latest source reading unavailable';
-        if (updated) updated.dataset.reportText = updated.textContent;
-        const entry = cards.find(c => c.metric === id), series = data.series.find(s => s.metric.id === id);
-        if (entry && series) drawSpark(entry, series);
-        else if (entry) { entry.spark.querySelector(':scope > svg').replaceChildren(); entry.spark.querySelector('.history-spark-caption span').textContent = 'Explore recorded history'; }
-      }
-      renderWaterTimes(data.readings);
+      const delayedSites = showWater(data);
       lastBridgeReading = data.readings['condamine-warwick-level'];
       lastBridgeReference = data.catalog.find(m => m.id === 'condamine-warwick-level')?.bridge;
       renderBridge(Boolean(data.imports['condamine-warwick-live']?.error));
@@ -729,21 +764,20 @@
       const connollyCheck = $('connollySourceCheck'), connollySource = data.imports['connolly-current'];
       if (connollyCheck) {
         const checkedAt = Date.parse(connollySource?.lastSuccess);
-        connollyCheck.textContent = connollySource?.error ? 'Source check delayed' : Number.isFinite(checkedAt) ? 'Source checked · ' + stamp(checkedAt) : 'Council reports';
+        connollyCheck.textContent = Number.isFinite(checkedAt) ? 'Source checked · ' + stamp(checkedAt) : 'Council reports';
       }
-      const archives = ['leslie-daily', 'condamine-level-backfill', 'condamine-flow-backfill', 'condamine-warwick-live'];
-      const delayed = Boolean(data.collector?.error) || Object.values(data.imports).some(s => s.error);
-      const complete = archives.every(id => data.imports[id]?.complete);
-      const riverCursor = data.imports['condamine-level-backfill']?.cursor;
-      $('waterImportStatus').textContent = !data.collector?.enabled ? 'Collection paused · saved history remains available' :
-        delayed ? 'Some source updates are delayed · saved history remains available' : complete ? '' :
-          'Importing history' + (riverCursor ? ' · Scots College archive reached ' + fullDateFormat.format(riverCursor) : '') + ' · graphs fill as records arrive';
-      $('waterImportStatus').classList.toggle('water-delayed', delayed);
+      const delayed = data.collector?.error || Object.values(data.imports).some(s => s.error);
+      $('waterImportStatus').textContent = '';
+      fault('water', !data.collector?.enabled ? 'Water collection is paused.' :
+        delayedSites.length ? 'Water readings are delayed for ' + delayedSites.join(', ') + '.' :
+          delayed ? 'A water source update is delayed. Saved readings remain available.' : '');
+      lastWater = data;
     } catch {
+      showWater(lastWater, true);
       renderBridge(true);
       window.dispatchEvent(new CustomEvent('moore-weather-water-update'));
-      $('waterImportStatus').textContent = 'Water updates unavailable · any readings shown are from the last successful update';
-      $('waterImportStatus').classList.add('water-delayed');
+      $('waterImportStatus').textContent = '';
+      fault('water', 'Dam and river readings could not be refreshed. The dashboard will retry automatically.');
     } finally { loadingWater = false; }
   }
   const openLinkedHistory = () => { if (location.hash === '#trends' && !dialog.open) openHistory('air'); };

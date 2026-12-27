@@ -28,7 +28,7 @@
   }
   function domain(series, includeReferences = true) {
     if (series.metric.kind === 'direction') return [0, 360];
-    const values = series.points.flatMap(p => p.value === null ? [] : [p.value, p.min, p.max].filter(v => v !== null));
+    const values = series.points.flatMap(p => Number.isFinite(p.value) ? [p.value, p.min, p.max].filter(Number.isFinite) : []);
     const references = includeReferences ? (series.metric.referenceLines || []).filter(r => Number.isFinite(r.value)) : [];
     if (references.length) values.push(0, ...references.map(r => r.value));
     if (!values.length) return [0, 1];
@@ -39,6 +39,77 @@
     if (['rain', 'solar', 'wind', 'gust', 'humidity'].includes(series.metric.id) || series.metric.id.startsWith('soil-moisture')) min = Math.max(0, min);
     if (references.length && values.every(v => v >= 0)) min = 0;
     return [min, max];
+  }
+
+  // Only the two storage previews share an absolute scale. Leave room above
+  // full supply for a spill, and let the detailed viewer zoom into small changes.
+  const damStorage = id => id === 'leslie-storage' || id === 'connolly-storage';
+  function storageCeiling(series) {
+    let high = 100;
+    for (const s of series.filter(s => damStorage(s.metric.id))) {
+      for (const p of s.points) {
+        if (Number.isFinite(p.value)) high = Math.max(high, p.value, Number.isFinite(p.max) ? p.max : 0);
+      }
+    }
+    return Math.ceil(high / 10) * 10;
+  }
+
+  // Labels describe the plotted observations, including bands and gusts.
+  // Never label the padding added for line clearance as an observed extreme.
+  function previewScale(series, { currentPressure, ceiling, width = 0 } = {}) {
+    const { metric, points } = series;
+    if (damStorage(metric.id)) {
+      const top = ceiling ?? storageCeiling([series]);
+      return { min: 0, max: top, ticks: [0, 50, 100].map(value => ({value, text: value + '%'})) };
+    }
+    if (metric.kind === 'direction') {
+      return { min: 0, max: 360, ticks: [0, 180, 360].map(value => ({value, text: value + '°'})) };
+    }
+    const [min, max] = domain(series, false);
+    const measured = points.filter(p => Number.isFinite(p.value) && !p.estimated);
+    const values = measured.flatMap(p => [p.value, p.min, p.max].filter(Number.isFinite));
+    if (!values.length) return { min, max, ticks: [] };
+    const low = Math.min(...values), high = Math.max(...values);
+    const bounds = metric.kind === 'bar' ? [Math.min(0, low), Math.max(0, high)] : [low, high];
+    // On phones the number above the plot already carries the unit.
+    const unit = metric.unit === '°C' ? '°' : metric.unit === '%' ? '%' :
+      metric.unit && (metric.unit === 'm' || width >= 160) ? ' ' + metric.unit : '';
+    const ticks = [];
+    for (const value of bounds) {
+      // The fixed offset translates the current card's scale only. The shared
+      // series also feeds the three-hour trend and must keep logger values.
+      const display = metric.id === 'pressure' && currentPressure ? currentPressure(value) : value;
+      if (!Number.isFinite(display)) continue;
+      const text = display.toFixed(metric.precision) + unit;
+      if (ticks[0]?.text !== text) ticks.push({value, text});
+    }
+    return { min, max, ticks };
+  }
+
+  // Lay out in actual CSS pixels, including for the thermal card. This keeps
+  // markers round, type readable and the same line widths after a resize.
+  function previewLayout(width, height, {min, max, ticks}) {
+    const compact = height <= 25;
+    const size = compact ? 8 : 10;
+    const inset = height > 50 ? 9 : compact ? 4 : 6;
+    const bottom = height - inset;
+    const y = value => bottom - (value - min) / (max - min) * (bottom - inset);
+    const gutter = Math.ceil(Math.max(0, ...ticks.map(t => t.text.length)) * size * .65) + 7;
+    const left = ticks.length && width >= gutter + 29 ? gutter : 4;
+    const labels = [];
+    if (left === gutter) {
+      for (const tick of ticks) {
+        const lineY = y(tick.value);
+        // Tiny variations can fit within a single text line. Align the pair to
+        // the edges in that case, without visually exaggerating the trace.
+        let labelY = lineY;
+        if (ticks.length === 2 && y(ticks[0].value) - y(ticks[1].value) < size + 1) {
+          labelY = tick === ticks[0] ? bottom : inset;
+        }
+        labels.push({...tick, x: left - 6, y: labelY, lineY, size});
+      }
+    }
+    return { left, right: width - 4, bottom, y, labels };
   }
 
   // Least squares uses elapsed time, not array position. Estimated/missing
@@ -175,7 +246,7 @@
     }
     return items;
   }
-  const api = { segments, nearestPointIndex, domain, fittedTrend, navigationWindow, maxHoursForResolution, rainfallComparisonWindow, rainfallInches, bridgeWarning, bridgeDifference, visibleSeries, summary };
+  const api = { segments, nearestPointIndex, domain, storageCeiling, previewScale, previewLayout, fittedTrend, navigationWindow, maxHoursForResolution, rainfallComparisonWindow, rainfallInches, bridgeWarning, bridgeDifference, visibleSeries, summary };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.WeatherChart = api;
 })(typeof window !== 'undefined' ? window : globalThis);

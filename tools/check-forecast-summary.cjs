@@ -272,9 +272,9 @@ async function assertDark(page) {
                   assert.deepEqual(unknowns, Array.from({ length: 3 }, () => ({ text: '–', color: neutral, inline: '' })),
                     'missing extrema and the missing selected hour stay neutral without stale inline colours');
                 } else if (next === 'stale') {
-                  assert.match(rain, /4\.5/); assert.match(await page.locator('#forecastSummary').innerText(), /delayed|older|stale/i);
+                  assert.match(rain, /4\.5/); assert.match(await page.locator('#forecastSummary').innerText(), /last forecast/i);
                 } else {
-                  assert.doesNotMatch(rain, /\d/); assert.match(await page.locator('#forecastSummary').innerText(), /unavailable|expired/i);
+                  assert.doesNotMatch(rain, /\d/); assert.doesNotMatch(await page.locator('#forecastSummary').innerText(), /unavailable|expired|retrying/i);
                   assert.equal(await page.locator('.forecast-summary-now').count(), 0,
                     'unavailable forecasts do not retain an active Now marker');
                   assert.equal(await page.locator('#forecastSummary .forecast-summary-temperature-value').count(), 0,

@@ -5,7 +5,6 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
-const express = require('express');
 const { configuration, validateBatch, createYardPowerService,
   mountYardPowerIngest, mountYardPowerRead } = require('../lib/yard-power');
 const { readingPresentation } = require('../public/yard-power');
@@ -27,6 +26,7 @@ const SAMPLE = {
 };
 
 async function fixture(t, envOverrides = {}) {
+  const express = require('express');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yard-power-test-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const filename = path.join(dir, 'weather.sqlite');
@@ -164,8 +164,13 @@ test('Yard charge emphasis compares actual amps only below 13.8V and never subst
   assert.match(ahead.yardChargeA.title, /controller load 0\.10 A only/);
   assert.match(ahead.yardChargeA.title, /inverter loads are excluded/);
   const behind = readingPresentation({ ...sample, controllerLoadCurrentA: .3, controllerLoadPowerW: .01 });
-  assert.equal(behind.yardChargeA.color, 'var(--battery-bad)', '0.2A is below 0.3A regardless of displayed load watts');
-  assert.equal(readingPresentation({ ...sample, controllerLoadCurrentA: .2 }).yardChargeA.color, 'var(--battery-bad)', 'equality retains the Station comparison');
+  assert.equal(behind.yardChargeA.color, '', 'a single shortfall remains neutral');
+  for (let minute = 1; minute <= 5; minute++) {
+    const observedAt = new Date(Date.parse(sample.observedAt) + minute * 60000).toISOString();
+    const result = readingPresentation({ ...sample, observedAt, controllerLoadCurrentA: .3, controllerLoadPowerW: .01 });
+    assert.equal(result.yardChargeA.color, minute === 5 ? 'var(--battery-bad)' : '', '0.2A stays below 0.3A regardless of displayed load watts');
+  }
+  assert.equal(readingPresentation({ ...sample, controllerLoadCurrentA: .2 }).yardChargeA.color, '', 'equal currents are neutral');
   assert.equal(readingPresentation({ ...sample, batteryVoltageV: 13.7999 }).yardChargeA.color, 'var(--battery-good)', 'the 13.8V comparison also precedes display rounding');
   assert.equal(readingPresentation({ ...sample, batteryVoltageV: 13.8 }).yardChargeA.color, '', 'comparison is neutral at the established voltage limit');
   for (const field of ['batteryVoltageV', 'chargeCurrentA', 'controllerLoadCurrentA']) {

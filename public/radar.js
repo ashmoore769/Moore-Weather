@@ -11,7 +11,16 @@
   // only this unobtrusive station marker sits at the property to its west.
   const stationLocation=[-28.213713,151.9893045];
   const imageCache=new Map();
-  function status(message,kind='') { $('radarStatus').textContent=message; $('radarStatus').dataset.kind=kind; }
+  function status(message,kind='') {
+    const issue = kind === 'error' || kind === 'stale';
+    window.dispatchEvent(new CustomEvent('mw-fault', {detail: {id: 'radar', message: issue ? message : ''}}));
+    // Never let a bare map look like a dry radar frame.
+    mapElement.style.visibility = !overlay && issue ? 'hidden' : '';
+    const status = $('radarStatus');
+    status.textContent = issue ? (overlay ? 'Last image · ' + $('radarFrameTime').textContent : '—') : message;
+    status.dataset.kind = kind;
+    status.hidden = issue && !!overlay;
+  }
   function pause() { playing=false; clearTimeout(playTimer); $('radarPlay').textContent='▶ Play'; $('radarPlay').setAttribute('aria-pressed','false'); }
   function setInteractive(enabled) {
     interactive=Boolean(map && enabled); tapPointer=null; tapReady=false;
@@ -130,7 +139,7 @@
       $('radarPosition').textContent=(selected+1)+' / '+data.frames.length;
       freshness(); return true;
     } catch {
-      if(token===sequence) { pause(); status(overlay?'That radar frame couldn’t load. The time shown belongs to the retained image.':'Radar imagery couldn’t load. The map alone does not show whether it is raining. Try Refresh shortly.','error'); $('radarPosition').textContent=overlay?'Previous image retained':'Image unavailable'; }
+      if(token===sequence) { pause(); status(overlay?'That radar frame couldn’t load. The time shown belongs to the retained image.':'Radar imagery couldn’t load. The map alone does not show whether it is raining. Try Refresh shortly.','error'); $('radarPosition').textContent=overlay?'Last image':'—'; }
       return false;
     }
   }
@@ -141,7 +150,8 @@
   }
   function expire() {
     pause(); ++sequence; overlay?.remove(); overlay=null; data=null; selected=-1;
-    $('radarFrameTime').textContent='Unavailable';
+    $('radarFrameTime').textContent='—';
+    $('radarPosition').textContent='—';
     for(const id of ['radarPlay','radarSlider','radarLatest']) $(id).disabled=true;
   }
   async function load() {

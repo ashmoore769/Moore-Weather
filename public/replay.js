@@ -179,14 +179,14 @@
     $('Status').hidden = false;
     if (!frame) {
       setPlaying(false);
-      $('Status').textContent = 'Recorded weather is currently unavailable.';
+      $('Status').textContent = '—';
       return;
     }
     const { rows, end, interval } = frame;
     const last = rows[frame.latest];
     const delayed = lastFailed || Date.now() - end > interval * 2 || !last || end - last.t > interval;
     $('Status').hidden = !delayed;
-    $('Status').textContent = delayed ? last ? 'Last recorded interval ends ' + day.format(last.t) + ', ' + time(last.t) + ' AEST. Updates delayed.' : 'No readings in this time window.' : '';
+    $('Status').textContent = delayed ? last ? 'Last recorded interval ends ' + day.format(last.t) + ', ' + time(last.t) + ' AEST' : '—' : '';
     const labels = mode === 'air' ? ['Air temp', 'Black globe'] : names;
     $('Readings').innerHTML = [...labels, 'Rainfall'].map((name,k) =>
       '<div style="--accent:var(--rp-' + (k === labels.length ? 'rain' : k) + ')"><span>' + name + '</span><strong></strong><small></small></div>').join('');

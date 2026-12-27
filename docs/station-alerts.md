@@ -151,9 +151,10 @@ Existing enabled devices receive history alerts automatically. Opening the updat
 app refreshes the notification worker; no new permission request is made.
 OS notification permissions, Focus modes and provider delivery still apply.
 
-Current, Daily Summary and Forecast show an amber saved-history warning whenever
-records are overdue, even without push permission. Alerts shows each feed's last
-saved time in AEST. Tapping a history notification opens these details. The
+On Current, Daily Summary and Forecast, the Alerts bell turns amber for active
+issues even without push permission. Open it for the current issues, system health
+and saved history with the last observation time in AEST. Older gaps remain
+inside Saved history without tinting the bell. Tapping a history notification opens these details. The
 authenticated /api/alerts/history route contains only health and record times;
 it exposes no subscriptions or keys. Its snapshot is cached for at most 30 seconds,
 and visible pages refresh it every minute. This service still cannot alert while

@@ -23,7 +23,9 @@ function fixture(t, initial = payload(), options = {}) {
   const listeners = new Map(), windowListeners = new Map(), timers = new Map(), requests = [], redirects = [], timeouts = [], scrolls = [];
   nodes.get('homeSolar').scrollIntoView = options => scrolls.push({ ...options, hidden: nodes.get('homeSolar').hidden });
   const location = { hash: options.hash || '', assign: destination => redirects.push(destination) };
-  const window = { addEventListener: (name, handler) => windowListeners.set(name, handler), removeEventListener: name => windowListeners.delete(name) };
+  const faults = [];
+  const window = { addEventListener: (name, handler) => windowListeners.set(name, handler), removeEventListener: name => windowListeners.delete(name),
+    dispatchEvent(event) { if (event.type === 'mw-fault') faults.push(event.detail); } };
   let clock = NOW, nextTimer = 0, body = initial, status = 200, failure = false, gate = null;
   const doc = { hidden: false, getElementById: id => nodes.get(id),
     addEventListener: (name, handler) => listeners.set(name, handler), removeEventListener: name => listeners.delete(name) };
@@ -41,7 +43,7 @@ function fixture(t, initial = payload(), options = {}) {
     },
   });
   t.after(() => controller.stop());
-  return { controller, requests, redirects, timers, timeouts, scrolls, doc,
+  return { controller, requests, redirects, timers, timeouts, scrolls, doc, faults,
     node: id => nodes.get(id), fire: (id, name, event = {}) => nodes.get(id).listeners[name]?.(event), setBody: value => { body = value; }, setStatus: value => { status = value; },
     fail: value => { failure = value; }, setTime: value => { clock = value; }, hold: promise => { gate = promise; },
     hidden: value => { doc.hidden = value; listeners.get('visibilitychange')?.(); },
@@ -101,7 +103,10 @@ test('disabled solar stays hidden; enabled without a reading has an explicit wai
   assert.equal(f.node('homeSolar').dataset.state, 'waiting');
   assert.equal(f.node('solarPvPower').textContent, '–');
   assert.equal(f.node('solarTodayEnergy').textContent, '–');
-  assert.match(f.node('solarMessage').textContent, /first reading/);
+  assert.equal(f.node('solarMessage').hidden, true);
+  assert.equal(f.node('solarStatus').hidden, true);
+  assert.equal(f.node('solarObserved').textContent, '–');
+  assert.deepEqual(f.faults.at(-1), { id: 'solar', message: '' });
   assert.equal(f.node('statusBadge').textContent, 'WEATHER STATUS UNCHANGED');
 });
 
@@ -164,7 +169,14 @@ test('failed and malformed updates retain the displayed observation and recover 
   assert.equal(f.node('homeSolar').dataset.state, 'stale');
   assert.equal(f.node('solarPvPower').textContent, '6.00 kW');
   assert.equal(f.node('solarObserved').textContent, observed);
-  assert.match(f.node('solarMessage').textContent, /update failed.*retained/i);
+  assert.equal(f.node('solarMessage').hidden, true);
+  assert.equal(f.node('solarStatus').hidden, true);
+  assert.equal(f.node('solarHeadline').textContent, 'Last reading');
+  assert.equal(f.faults.at(-1).id, 'solar');
+  assert.match(f.faults.at(-1).message, /could not refresh.*Last reading.*AEST/i);
+  const count = f.faults.length;
+  f.controller.paint();
+  assert.equal(f.faults.length, count, 'age paints must not re-announce existing alerts');
   f.fail(false); const invalid = payload(); invalid.current.observedAt = 'invalid'; invalid.current.pvPowerW = 9999;
   f.setBody(invalid); await f.controller.refresh();
   assert.equal(f.node('solarPvPower').textContent, '6.00 kW');
@@ -175,13 +187,17 @@ test('failed and malformed updates retain the displayed observation and recover 
   assert.equal(f.node('solarPvPower').textContent, '7.00 kW');
   assert.notEqual(f.node('solarObserved').textContent, observed);
   assert.equal(f.node('solarMessage').hidden, true);
+  assert.equal(f.node('solarStatus').textContent, 'LIVE');
+  assert.deepEqual(f.faults.at(-1), { id: 'solar', message: '' });
 });
 
 test('future source clocks are flagged and never shown as live', async t => {
   const f = fixture(t, payload(NOW + 120000)); await f.start();
   assert.equal(f.node('homeSolar').dataset.state, 'check');
-  assert.equal(f.node('solarStatus').textContent, 'CHECK');
-  assert.match(f.node('solarMessage').textContent, /clock/);
+  assert.equal(f.node('solarStatus').hidden, true);
+  assert.equal(f.node('solarMessage').hidden, true);
+  assert.doesNotMatch(f.node('solarObserved').textContent, /just now/);
+  assert.match(f.faults.at(-1).message, /clock/);
 });
 
 test('daily energy remains qualified, suppresses reset totals and expires at Brisbane midnight', async t => {
@@ -232,8 +248,8 @@ test('expired authentication hides private values, redirects once and stops poll
 
 test('solar assets and labels stay separate from existing weather and station measurements', () => {
   assert.equal(html, fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8'));
-  assert.match(html, /src="\/solar\.js\?v=7"/);
-  assert.match(html, /href="\/solar\.css\?v=6"/);
+  assert.match(html, /src="\/solar\.js\?v=8"/);
+  assert.match(html, /href="\/solar\.css\?v=7"/);
   assert.match(html, /PV generation · DC/); assert.match(html, /Solar · AC/);
   assert.match(html, /Generated/);
   assert.match(html, /Solar radiation<\/span>[\s\S]*?id="solarRadVal"/);
@@ -316,7 +332,8 @@ test('a battery charge reading with unknown power cannot imply that solar covers
   for (const batterySocPercent of [0, 50, 100]) {
     const current = { ...data.current, batterySocPercent, batteryPowerW: null };
     const unknown = liveView(current, data.rates, true);
-    assert.equal(unknown.title, 'Partial data');
+    assert.equal(unknown.title, 'Solar power');
+    assert.equal(unknown.value, null);
     assert.equal(unknown.coverage, null);
     assert.deepEqual(unknown.readingTones, { solar: 'neutral', house: 'neutral', grid: 'good' });
     assert.deepEqual(liveView({ ...current, batteryPowerW: 0 }, data.rates, true).readingTones,
@@ -350,7 +367,7 @@ test('today finance clearly qualifies partial coverage and uses the full supply 
   assert.equal(f.node('solarTodayImportCost').textContent, '$0.29');
   assert.equal(f.node('solarTodayCredit').textContent, '$0.18');
   assert.equal(f.node('solarTodayNet').textContent, '$1.91');
-  assert.match(f.node('solarTodaySupply').textContent, /incl\. \$1.81 supply/);
+  assert.equal(f.node('solarTodaySupply').textContent, 'Net grid $0.11\nSupply $1.81');
   assert.match(f.node('solarDayCoverage').textContent, /Partial.*20% recorded/);
   assert.match(f.node('solarDayDetail').textContent, /missing usage.*not included.*Full daily supply/);
   assert.equal(f.node('solarRateImport').textContent, '28.8948c/kWh');

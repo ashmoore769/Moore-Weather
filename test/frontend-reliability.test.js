@@ -16,7 +16,7 @@ const values = () => quality.currentSensors.map(key => key === '7' ? 1000 : key 
 const currentCSV = (time = '14:30:00', v = values()) => ['2026/11/05', time, ...v].join(',');
 
 function browser({ currentPage = true } = {}) {
-  const nodes = new Map(), listeners = new Map(), timers = [], intervals = [], requests = [];
+  const faults = new Map(), nodes = new Map(), listeners = new Map(), timers = [], intervals = [], requests = [];
   const node = id => {
     if (!nodes.has(id)) nodes.set(id, {
       textContent: '', dataset: {}, hidden: false, disabled: false, style: { setProperty() {}, removeProperty() {} },
@@ -28,7 +28,7 @@ function browser({ currentPage = true } = {}) {
   let stationObservedAt = new Date(now).toISOString();
   class Clock extends Date { constructor(...args) { super(...(args.length ? args : [now])); } static now() { return now; } }
   const context = vm.createContext({
-    console, Date: Clock, Intl, Event, AbortSignal, WeatherQuality: quality, MooreTemperatureColours: temperatureColours,
+    console, Date: Clock, Intl, Event, CustomEvent, AbortSignal, WeatherQuality: quality, MooreTemperatureColours: temperatureColours,
     document: { getElementById: node, querySelector: selector => currentPage && selector === '[data-current-readings]' ? node('weatherData') : null, body: node('body'), addEventListener() {}, hidden: false },
     setTimeout: (callback, delay) => { timers.push({ callback, delay, active: true }); return timers.length; },
     clearTimeout: id => { if (timers[id - 1]) timers[id - 1].active = false; },
@@ -49,11 +49,14 @@ function browser({ currentPage = true } = {}) {
       return { ok: true, text: async () => body };
     },
   });
-  context.window = { addEventListener: (type, fn) => listeners.set(type, fn), dispatchEvent: event => listeners.get(event.type)?.() };
+  context.window = { addEventListener: (type, fn) => listeners.set(type, fn), dispatchEvent(event) {
+    if (event.type === 'mw-fault') faults.set(event.detail.id, event.detail.message);
+    listeners.get(event.type)?.();
+  } };
   if (currentPage) vm.runInContext(script.slice(0, script.indexOf('const SKYCAM_ENDPOINT')), context);
   vm.runInContext(fs.readFileSync(require.resolve('../public/station-shell.js'), 'utf8'), context);
   return {
-    node, context, timers, intervals, requests,
+    node, context, timers, intervals, requests, faults,
     setWeather: csv => { weather = csv; }, fail: value => { failure = value; },
     setPing: value => { stationObservedAt = value; }, failPing: value => { pingFailure = value; },
     holdWeather: promise => { weatherGate = promise; },
@@ -94,10 +97,13 @@ test('a successful ping cannot label undisplayed or failed Current readings LIVE
   b.setWeather(currentCSV('13:30:00')); await b.refresh();
   const oldHeader = b.node('timeVal').textContent;
   b.fail(true); await b.refresh();
-  assert.equal(b.node('statusBadge').textContent, '● STALE');
+  assert.equal(b.node('statusBadge').dataset.state, 'stale');
+  assert.equal(b.node('statusBadge').textContent, 'RECORDED');
   assert.equal(b.node('timeVal').textContent, oldHeader);
   assert.equal(b.node('weatherData').dataset.observedAt, '2026-11-05T13:30:00+10:00');
-  assert.match(b.node('currentReadingStatus').textContent, /previous observation/);
+  assert.match(b.faults.get('live'), /previous observation/);
+  assert.doesNotMatch(b.node('freshnessText').textContent, /fail|retry/i);
+  assert.doesNotMatch(html, /id="currentReadingStatus"/);
   assert.equal(b.node('fetchBtn').disabled, false);
   assert.ok(b.timers.some(timer => timer.delay === 1000));
   b.fail(false); b.setWeather('broken record'); await b.refresh();
@@ -105,7 +111,7 @@ test('a successful ping cannot label undisplayed or failed Current readings LIVE
   assert.equal(b.node('tempVal').textContent, '20.0');
   b.setWeather(currentCSV()); await b.refresh();
   assert.equal(b.node('statusBadge').textContent, '● LIVE');
-  assert.equal(b.node('currentReadingStatus').hidden, true);
+  assert.equal(b.faults.get('live'), '');
 });
 
 test('Current checks the server cache every 15 seconds while other pages retain 30-second status checks', async () => {
@@ -123,7 +129,8 @@ test('a changed server cache fetches Current promptly but only rendered readings
   await new Promise(setImmediate);
   b.setWeather(currentCSV('14:28:00')); await b.refresh();
   const oldTime = b.node('timeVal').textContent, fallback = b.activeTimer();
-  assert.equal(b.node('statusBadge').textContent, '● DELAYED');
+  assert.equal(b.node('statusBadge').dataset.state, 'delayed');
+  assert.equal(b.node('statusBadge').textContent, 'RECORDED');
   assert.equal(fallback.delay, 60000);
 
   const v = values(); v[3] = 26;
@@ -135,7 +142,8 @@ test('a changed server cache fetches Current promptly but only rendered readings
   assert.equal(fallback.active, false, 'the in-flight fetch replaces the old fallback');
   assert.equal(b.node('timeVal').textContent, oldTime);
   assert.equal(b.node('tempVal').textContent, '20.0');
-  assert.equal(b.node('statusBadge').textContent, '● DELAYED');
+  assert.equal(b.node('statusBadge').dataset.state, 'delayed');
+  assert.equal(b.node('statusBadge').textContent, 'RECORDED');
   await b.ping();
   assert.equal(b.weatherRequests(), 2, 'repeated cache hints share the in-flight request');
 
@@ -167,7 +175,8 @@ test('cache-change hints preserve Current failure backoff and do not relabel ret
   const oldTime = b.node('timeVal').textContent;
   b.fail(true); await b.ping();
   assert.equal(b.weatherRequests(), 2);
-  assert.equal(b.node('statusBadge').textContent, '● STALE');
+  assert.equal(b.node('statusBadge').dataset.state, 'stale');
+  assert.equal(b.node('statusBadge').textContent, 'RECORDED');
   assert.equal(b.node('timeVal').textContent, oldTime);
 
   for (const delay of [1000, 2000, 4000, 8000, 16000, 30000, 30000]) {
@@ -183,7 +192,7 @@ test('cache-change hints preserve Current failure backoff and do not relabel ret
   b.fail(false); b.setWeather(currentCSV());
   await b.runTimer(b.activeTimer());
   assert.equal(b.node('statusBadge').textContent, '● LIVE');
-  assert.equal(b.node('currentReadingStatus').hidden, true);
+  assert.equal(b.faults.get('live'), '');
   assert.equal(b.activeTimer().delay, 60000);
 });
 
@@ -201,7 +210,8 @@ test('invalid or unavailable status checks leave the independent 60-second Curre
   b.failPing(true); await b.ping();
   assert.equal(b.weatherRequests(), 1);
   assert.equal(b.activeTimer(), fallback);
-  assert.equal(b.node('statusBadge').textContent, '● DELAYED');
+  assert.equal(b.node('statusBadge').dataset.state, 'delayed');
+  assert.equal(b.node('statusBadge').textContent, 'RECORDED');
   assert.equal(fallback.delay, 60000);
   b.setWeather(currentCSV()); await b.runTimer(fallback);
   assert.equal(b.weatherRequests(), 2);
@@ -222,8 +232,12 @@ test('a faulty globe or soil sensor never freezes healthy Current readings or cr
   assert.equal(b.node('pressureVal').textContent, '998.1');
   assert.match(html, /id="pressureValUnit"[^>]*>\s*hPa<\//);
   assert.equal(b.node('solarPanelVal').textContent, '🌙 0.0 V');
-  assert.equal(b.node('statusBadge').textContent, '● PARTIAL');
-  assert.match(b.node('currentReadingStatus').textContent, /Black Globe/);
+  assert.equal(b.node('statusBadge').dataset.state, 'partial');
+  assert.equal(b.node('statusBadge').textContent, 'RECORDED');
+  assert.match(b.faults.get('sensors'), /Black Globe/);
+  assert.doesNotMatch(b.node('freshnessText').textContent, /unavailable/);
+  b.setWeather(currentCSV()); await b.refresh();
+  assert.equal(b.faults.get('sensors'), '');
 });
 
 test('irregular council observations inspect the nearest actual timestamp', () => {
@@ -286,12 +300,12 @@ function cameraBrowser({ retainCurrentUntilLoad = false } = {}) {
   const node = id => { if (!nodes.has(id)) nodes.set(id, new ImageNode()); return nodes.get(id); };
   class Clock extends Date { constructor(...args) { super(...(args.length ? args : [now])); } static now() { return now; } }
   const context = vm.createContext({
-    console, Date: Clock, Intl, URL, AbortSignal, Image: ImageNode, WeatherQuality: quality, MooreTemperatureColours: temperatureColours,
+    console, Date: Clock, Intl, URL, AbortSignal, CustomEvent, Image: ImageNode, WeatherQuality: quality, MooreTemperatureColours: temperatureColours,
     document: { getElementById: node, querySelector() { return null; }, addEventListener() {}, baseURI: 'https://fixture.test/' },
     setTimeout: schedule, clearTimeout: timer => { timers.delete(timer); clearTimeout(timer); }, setInterval() {},
     fetch: async () => ({ ok: true, json: async () => ({ images: frames }) }),
   });
-  context.window = { addEventListener() {}, setTimeout: schedule, requestAnimationFrame: fn => queueMicrotask(fn), location: {assign() {}} };
+  context.window = { addEventListener() {}, dispatchEvent(e) { if (e.type === 'mw-fault') context.fault = e.detail; }, setTimeout: schedule, requestAnimationFrame: fn => queueMicrotask(fn), location: {assign() {}} };
   vm.runInContext(script, context);
   const show = (index, followLive = true) => vm.runInContext(`showSkyCamHistory(${index}, {manual:false,followLive:${followLive},transitionMs:0})`, context);
   const state = () => vm.runInContext('({entry:skycamDisplayedEntry,index:skycamHistoryIndex,layer:skycamImageLayer,loading:skycamImageLoading})', context);
@@ -306,9 +320,11 @@ test('SkyCam first-load failure shows an older valid frame truthfully and recove
     assert.equal(b.state().entry.id, 'old');
     assert.equal(b.state().entry.capturedAt, b.frames[0].capturedAt);
     assert.equal(vm.runInContext('skycamFollowLive', b.context), true);
-    assert.equal(b.node('skycamBadge').textContent, 'SKYCAM · STALE');
+    assert.equal(b.node('skycamBadge').textContent, 'SKYCAM · LAST IMAGE');
     assert.equal(b.node('skycamBadge').dataset.state, 'stale');
-    assert.match(b.node('skycamPosition').textContent, /latest image unavailable; retrying/);
+    assert.doesNotMatch(b.node('skycamPosition').textContent, /unavailable|retrying/);
+    assert.equal(b.context.fault.id, 'camera');
+    assert.match(b.context.fault.message, /SkyCam/);
     const timestamp = b.node('skycamTime').textContent;
     await b.context.refreshSkyCam();
     assert.equal(b.attempts.get('/new.jpg'), 2);
@@ -367,7 +383,7 @@ test('SkyCam retries cached failed image requests with new URLs while preserving
     await b.context.refreshSkyCam();
     assert.equal(b.state().entry.id, 'old');
     assert.equal(b.node('skycamTime').textContent, before);
-    assert.equal(b.node('skycamBadge').textContent, 'SKYCAM · STALE');
+    assert.equal(b.node('skycamBadge').textContent, 'SKYCAM · LAST IMAGE');
     const previousAttempts = b.attempts.get(incoming.url);
     await b.context.refreshSkyCam();
     assert.ok(b.attempts.get(incoming.url) > previousAttempts, 'a cached failure must not suppress the next network attempt');
@@ -388,7 +404,7 @@ test('SkyCam retries cached failed image requests with new URLs while preserving
     await b.show(0); await b.show(2);
     assert.equal(b.attempts.get(incoming.url), 3, 'a successfully decoded retry remains reusable');
     vm.runInContext('Date.now = () => ' + (now + 3600000) + '; updateSkyCamControls();', b.context);
-    assert.equal(b.node('skycamBadge').textContent, 'SKYCAM · STALE');
+    assert.equal(b.node('skycamBadge').textContent, 'SKYCAM · LAST IMAGE');
     b.frames.pop(); await b.context.refreshSkyCam();
     assert.equal(vm.runInContext('skycamImageRetryUrls.size', b.context), 0, 'removed frames must not retain retry state');
   } finally { b.close(); }
@@ -403,7 +419,9 @@ test('SkyCam stalled image has a bounded wait and retains its loaded frame', asy
     await b.context.refreshSkyCam();
     assert.equal(b.state().entry.id, 'old');
     assert.equal(b.state().loading, false);
-    assert.match(b.node('skycamPosition').textContent, /image unavailable/);
+    assert.doesNotMatch(b.node('skycamPosition').textContent, /unavailable|retrying/);
+    assert.equal(b.context.fault.id, 'camera');
+    assert.match(b.context.fault.message, /SkyCam/);
   } finally { b.close(); }
 });
 

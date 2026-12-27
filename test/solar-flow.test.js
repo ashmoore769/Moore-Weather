@@ -32,7 +32,9 @@ test('the controller stops motion on expiry or outages and marks the retained ob
   let response = { enabled: true, status: 'fresh', current, staleAfterSeconds: 180 };
   const nodes = { homeSolar: { dataset: {} }, solarStatus: {}, solarMessage: {}, solarAcPower: {},
     solarFlows: { setAttribute(name, value) { this[name] = value; } } };
+  const faults = [];
   const controller = createController({
+    window: { dispatchEvent(event) { if (event.type === 'mw-fault') faults.push(event.detail); } },
     document: { getElementById: id => nodes[id], addEventListener() {}, removeEventListener() {} },
     now: () => now, setTimeout() {}, clearTimeout() {},
     fetch: async () => ({ ok: Boolean(response), json: async () => response })
@@ -45,16 +47,20 @@ test('the controller stops motion on expiry or outages and marks the retained ob
   assert.equal(nodes.solarFlows['data-grid'], 'unknown');
   assert.equal(nodes.solarFlows['data-solar'], 'unknown');
   assert.equal(nodes.solarAcPower.textContent, '3.20 kW');
-  assert.match(nodes.solarMessage.textContent, /No live flow.*18 Dec.*01:30.*AEST/);
+  assert.equal(nodes.solarMessage.hidden, true);
+  assert.equal(nodes.solarStatus.hidden, true);
+  assert.match(faults.at(-1).message, /no fresh readings.*18 Dec.*01:30.*AEST/);
   now = Date.parse(time);
   for (const outage of [null, { status: 'stale', current }, { status: 'unavailable', current }, { status: 'fresh', current: null }]) {
     response = { enabled: true, status: 'fresh', current };
     await controller.refresh();
     assert.equal(nodes.solarFlows['data-grid'], 'export');
+    assert.deepEqual(faults.at(-1), { id: 'solar', message: '' });
     response = outage && { enabled: true, ...outage };
     await controller.refresh();
     assert.equal(nodes.solarFlows['data-grid'], 'unknown');
-    assert.match(nodes.solarMessage.textContent, /Last reading.*AEST/);
+    assert.equal(nodes.solarMessage.hidden, true);
+    assert.match(faults.at(-1).message, /Last reading.*AEST/);
   }
   controller.stop();
 });

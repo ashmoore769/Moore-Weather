@@ -30,6 +30,33 @@
   const recordedPercent = (value, quality) => numeric(value) === null ? '' : (quality === 'partial' && value >= 99.5 ? '>99' : number(clamp(value, 0, 100), 0)) + '%';
   const money = value => numeric(value) === null ? EMPTY : (value < -0.0049 ? '−$' : '$') + number(Math.abs(value) < .005 ? 0 : Math.abs(value));
   const hourly = value => numeric(value) === null ? EMPTY : value > 0 && value < .005 ? '<$0.01/hr' : money(value) + '/hr';
+  function costSplit(day) {
+    if ([day?.importCost, day?.exportCredit, day?.supplyCost].some(value => numeric(value) === null)) return EMPTY;
+    return 'Net grid ' + money(day.importCost - day.exportCredit) + '\nSupply ' + money(day.supplyCost);
+  }
+  // Price calculations rely on signed grid power only. The all-channel
+  // percentage above the daily totals can be lower if another sensor stopped.
+  function gridTimeline(day) {
+    const elapsed = numeric(day?.expectedSeconds), recorded = numeric(day?.coverageSeconds?.grid);
+    const spans = day?.gridIntervals;
+    if (!(elapsed > 0 && elapsed <= 86400) || recorded === null || !Array.isArray(spans) || !spans.length) return '';
+    let last = 0, total = 0, marks = '';
+    for (const span of spans) {
+      if (!Array.isArray(span) || span.length !== 2 || !span.every(Number.isFinite)) return '';
+      const [from, to] = span;
+      if (from < last || to <= from || to > elapsed) return '';
+      total += to - from;
+      last = to;
+      marks += '<rect x="' + from + '" width="' + (to - from) + '" height="1"/>';
+    }
+    if (Math.abs(total - recorded) > .001) return '';
+    const percent = recordedPercent(100 * recorded / elapsed, recorded < elapsed ? 'partial' : 'complete');
+    const end = elapsed === 86400 ? '24:00' : clockTime.format(Date.parse(day.date + 'T00:00:00+10:00') + elapsed * 1000);
+    return '<div class="solar-grid-caption"><strong>Grid readings</strong><span>00:00–' + end + ' AEST</span></div>' +
+      '<svg viewBox="0 0 ' + elapsed + ' 1" preserveAspectRatio="none" aria-hidden="true">' + marks + '</svg>' +
+      '<div class="solar-grid-caption"><span><i class="solar-dot solar-dot-generation"></i>' + escape(percent) +
+      ' recorded</span><span><i class="solar-dot solar-dot-grid"></i>Unrecorded</span></div>';
+  }
   // The visible labels and exact readings remain in the original grid.
   // Install this decorative layer only once so age paints don't reset motion.
   const flowDiagram = `<div class="solar-diagram" aria-hidden="true">
@@ -60,7 +87,7 @@
     const result = { tone: 'neutral', title: 'No data', label: 'Spare solar', value: null,
       money: EMPTY, coverage: null, homeSource: 'Unavailable', flow: null,
       readingTones: { solar: 'neutral', house: 'neutral', grid: 'neutral' } };
-    if (!fresh) return { ...result, title: current ? 'Delayed' : 'Connecting', money: current ? 'Last reading retained' : EMPTY };
+    if (!fresh) return { ...result, title: current ? 'Last reading' : 'Solar power', label: 'Spare solar' };
     const ac = numeric(current?.inverterPowerW), grid = numeric(current?.gridPowerW), load = numeric(current?.loadPowerW);
     const battery = numeric(current?.batteryPowerW);
     const batterySoc = numeric(current?.batterySocPercent);
@@ -76,10 +103,10 @@
     const buyRate = numeric(rates?.importPerKwh), sellRate = numeric(rates?.exportPerKwh);
     const charge = buyRate === null || bought === null ? null : bought / 1000 * buyRate;
     const credit = sellRate === null || sold === null ? null : sold / 1000 * sellRate;
-    const flowMoney = bought > 0 ? (charge === null ? 'Import rate unavailable' : 'Grid cost ' + hourly(charge)) : sold > 0
-      ? (credit === null ? 'Export rate unavailable' : 'Export credit ' + hourly(credit)) : grid === 0 ? 'No grid exchange' : EMPTY;
+    const flowMoney = bought > 0 ? (charge === null ? EMPTY : 'Grid cost ' + hourly(charge)) : sold > 0
+      ? (credit === null ? EMPTY : 'Export credit ' + hourly(credit)) : grid === 0 ? 'No grid exchange' : EMPTY;
     if (ac === null || grid === null || load === null || load < 0 || current?.meterLocation !== 'grid' || batteryFlowUnknown) {
-      return { ...result, title: 'Partial data', money: flowMoney };
+      return { ...result, title: 'Solar power', money: flowMoney };
     }
     const generation = Math.max(0, ac);
     if (battery !== null && battery !== 0) {
@@ -133,6 +160,13 @@
     const pointers = new Map();
     let panel = 'chart', targetPending = false;
     node('solarFlows')?.insertAdjacentHTML?.('afterbegin', flowDiagram);
+    node('solarPanelDetails')?.insertAdjacentHTML?.('afterbegin', '<div id="solarGridTimeline" class="solar-grid-timeline" hidden></div>');
+    let renderedGridDay, lastFault;
+    function report(message) {
+      if (lastFault === message) return;
+      lastFault = message;
+      view?.dispatchEvent?.(new CustomEvent('mw-fault', { detail: { id: 'solar', message } }));
+    }
     const panels = [['chart', 'solarTabChart', 'solarPanelChart'], ['log', 'solarTabLog', 'solarPanelLog'], ['details', 'solarTabDetails', 'solarPanelDetails']];
     const bindings = [];
 
@@ -171,7 +205,7 @@
       const coverage = numeric(day?.coveragePercent);
       const dayQuality = ['complete', 'partial'].includes(day?.quality) ? day.quality : 'unavailable';
       const complete = dayQuality === 'complete';
-      text('solarDayCoverage', dayQuality === 'unavailable' ? 'No data' : (complete ? 'From midnight' : 'Partial') +
+      text('solarDayCoverage', dayQuality === 'unavailable' ? EMPTY : (complete ? 'From midnight' : 'Partial') +
         (coverage === null ? '' : ' · ' + recordedPercent(coverage, dayQuality) + ' recorded'));
       if (node('solarDayCoverage')) node('solarDayCoverage').dataset.quality = dayQuality;
       text('solarTodayImport', energyText(day?.gridImportWh));
@@ -179,13 +213,19 @@
       text('solarTodayImportCost', numeric(day?.importCost) === null ? EMPTY : money(day.importCost));
       text('solarTodayCredit', numeric(day?.exportCredit) === null ? EMPTY : money(day.exportCredit));
       text('solarTodayNet', money(day?.netCost));
-      text('solarTodaySupply', numeric(day?.supplyCost) === null ? 'Full supply included' : 'incl. ' + money(day.supplyCost) + ' supply');
-      attr('solarTodaySupply', 'title', 'Includes the full daily supply charge.');
+      text('solarTodaySupply', costSplit(day));
+      attr('solarTodaySupply', 'title', 'Net grid is the import cost less export credits. Supply covers the whole day. Figures are rounded separately.');
+      if (day !== renderedGridDay && node('solarGridTimeline')) {
+        const timeline = gridTimeline(day);
+        node('solarGridTimeline').innerHTML = timeline;
+        hide('solarGridTimeline', !timeline);
+        renderedGridDay = day;
+      }
       const first = timestamp(day?.since), last = timestamp(day?.through);
       let note = 'Totals will build as readings arrive.';
       if (dayQuality !== 'unavailable') {
-        note = complete ? 'Estimated from recorded power readings.' : 'Partial estimate; missing usage and export are not included.';
-        if (Number.isFinite(first) && Number.isFinite(last)) note += ' Recorded ' + clockTime.format(first) + '–' + clockTime.format(last) + ' AEST.';
+        note = complete ? 'Estimated from recorded power readings.' : 'For this partial estimate, missing usage and export are not included.';
+        if (Number.isFinite(first) && Number.isFinite(last)) note += ' First interval ' + clockTime.format(first) + ', last ' + clockTime.format(last) + ' AEST.';
         if (!complete) note += ' Full daily supply is included.';
         const home = numeric(day.loadWh), self = numeric(day.solarToHomeWh), homeSeconds = numeric(day.coverageSeconds?.load), selfSeconds = numeric(day.coverageSeconds?.solarToHome);
         if (home !== null && home > 0 && self !== null && homeSeconds > 0 && selfSeconds > 0 && Math.abs(homeSeconds - selfSeconds) < 1) {
@@ -193,8 +233,8 @@
         }
       }
       text('solarDayDetail', note);
-      let compact = dayQuality === 'unavailable' ? 'Awaiting recorded intervals.' : Number.isFinite(first) && Number.isFinite(last)
-        ? 'Recorded ' + clockTime.format(first) + '–' + clockTime.format(last) : 'Recorded intervals only';
+      let compact = dayQuality === 'unavailable' ? EMPTY : Number.isFinite(last)
+        ? 'Through ' + clockTime.format(last) + ' AEST' : 'Recorded intervals only';
       const home = numeric(day?.loadWh), self = numeric(day?.solarToHomeWh), homeSeconds = numeric(day?.coverageSeconds?.load), selfSeconds = numeric(day?.coverageSeconds?.solarToHome);
       if (home !== null && home > 0 && self !== null && homeSeconds > 0 && selfSeconds > 0 && Math.abs(homeSeconds - selfSeconds) < 1) {
         compact += ' · solar ' + number(clamp(self / home * 100, 0, 100), 0) + '%';
@@ -224,7 +264,8 @@
       if (node('solarHero')) node('solarHero').dataset.tone = view.tone;
       text('solarHeadline', view.title);
       text('solarHeadroomLabel', view.label); text('solarHeadroom', power(view.value));
-      text('solarLiveMoney', view.money); text('solarHomeSource', fresh ? view.homeSource : current ? 'Last recorded use' : 'Waiting for readings');
+      text('solarLiveMoney', !fresh && current ? observationTime.format(timestamp(current.observedAt)) + ' AEST' : view.money);
+      text('solarHomeSource', fresh ? view.homeSource : current ? 'Last recorded use' : EMPTY);
       hide('solarCoverageBlock', view.coverage === null);
       text('solarCoverageText', view.coverage === null ? EMPTY : number(view.coverage, 0) + '%');
       if (node('solarCoverageFill')?.style) node('solarCoverageFill').style.width = (view.coverage ?? 0) + '%';
@@ -239,35 +280,38 @@
     }
     function paint() {
       card.hidden = enabled === false;
-      if (card.hidden) return;
+      if (card.hidden) { report(''); return; }
       const time = now(), observed = timestamp(current?.observedAt);
       const times = current ? [observed, timestamp(current.collectedAt), timestamp(current.receivedAt)] : [];
       const age = times.length ? time - Math.min(...times) : NaN;
-      let state = enabled === null ? 'connecting' : 'waiting', label = enabled === null ? 'CONNECTING' : 'WAITING';
-      let message = enabled === null ? 'Connecting to solar readings.' : 'Awaiting the first reading.';
+      let state = enabled === null ? 'connecting' : 'waiting', message = '';
       if (current) {
         if (times.some(value => value > time + 90000)) {
-          state = 'check'; label = 'CHECK'; message = 'Source clock ahead of current time';
+          state = 'check'; message = 'The solar source clock is ahead of the current time.';
         } else if (failed || serverStatus === 'stale' || serverStatus === 'waiting' || serverStatus === 'disabled' || age > staleAfterMs) {
-          state = 'stale'; label = 'STALE';
-          message = failed ? 'Update failed' : 'No live flow';
+          state = 'stale';
+          message = failed ? 'Home Solar could not refresh.' : 'Home Solar has no fresh readings.';
         } else if (serverStatus === 'unavailable') {
-          state = 'unavailable'; label = 'UNAVAILABLE'; message = 'Live flow unavailable';
+          state = 'unavailable'; message = 'Home Solar readings are unavailable.';
         } else if (numeric(current.inverterPowerW) === null || numeric(current.gridPowerW) === null || numeric(current.loadPowerW) === null || current.loadPowerW < 0) {
-          state = 'partial'; label = 'PARTIAL'; message = 'Some measurements unavailable.';
-        } else { state = 'fresh'; label = 'LIVE'; message = ''; }
+          state = 'partial'; message = 'Some Home Solar measurements are missing.';
+        } else state = 'fresh';
       } else if (failed || serverStatus === 'unavailable') {
-        state = 'unavailable'; label = 'UNAVAILABLE'; message = 'Solar readings unavailable; retrying.';
+        state = 'unavailable'; message = 'Home Solar could not refresh.';
       }
       card.dataset.state = state;
       if (current && ['stale', 'unavailable', 'check'].includes(state)) {
-        message += ' · Last reading ' + (failed ? 'retained from ' : '') + observationTime.format(observed) + ' AEST';
+        message += ' Last reading ' + observationTime.format(observed) + ' AEST.';
       }
-      text('solarStatus', label); node('solarStatus').className = 'solar-badge solar-badge-' + state;
-      const fullObserved = current ? 'Observed ' + observationTime.format(observed) + ' AEST · ' + ageText(time - observed) : 'No reading received yet';
-      text('solarObserved', current ? clockTime.format(observed) + ' · ' + ageText(time - observed) : 'No reading');
+      report(message);
+      text('solarStatus', state === 'fresh' ? 'LIVE' : '');
+      hide('solarStatus', state !== 'fresh');
+      node('solarStatus').className = 'solar-badge solar-badge-' + state;
+      const ageSuffix = state === 'check' ? '' : ' · ' + ageText(time - observed);
+      const fullObserved = current ? 'Observed ' + observationTime.format(observed) + ' AEST' + ageSuffix : EMPTY;
+      text('solarObserved', current ? clockTime.format(observed) + ageSuffix : EMPTY);
       attr('solarObserved', 'title', fullObserved); text('solarObservedDetail', fullObserved);
-      text('solarMessage', message); hide('solarMessage', !message);
+      text('solarMessage', ''); hide('solarMessage', true);
       showReadings(state === 'fresh' || state === 'partial'); showToday(time);
       // Once at midnight, expire the old chart instead of displaying yesterday
       // under Today's label. Routine age paints never redraw the history graph.
@@ -664,5 +708,5 @@
     }
     return { start, stop, refresh, paint, setRange, setPanel };
   }
-  return { createController, liveView };
+  return { createController, liveView, costSplit, gridTimeline };
 });

@@ -366,6 +366,7 @@ button { -webkit-tap-highlight-color: transparent; }
 }
 .status-badge.connected { color: var(--green); background: var(--green-soft); border-color: color-mix(in srgb, var(--green) 22%, transparent); }
 .status-badge.fetching { color: var(--amber); background: var(--amber-soft); border-color: color-mix(in srgb, var(--amber) 22%, transparent); }
+.status-badge.recorded { color:var(--muted); background:var(--surface); }
 .status-badge.error { color: var(--red); background: var(--red-soft); border-color: color-mix(in srgb, var(--red) 22%, transparent); }
 #freshnessText {
   display: inline-block;
@@ -926,7 +927,7 @@ body.skycam-focus-open { overflow: hidden; overscroll-behavior: none; }
 .skycam-badge::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: rgb(var(--skycam-status-rgb)); box-shadow: 0 0 0 3px rgba(var(--skycam-status-rgb),.14); }
 .skycam-badge[data-state="live"] { --skycam-status-rgb: 70,212,126; }
 .skycam-badge:is([data-state="stale"],[data-state="loading"]) { --skycam-status-rgb: 255,205,95; }
-.skycam-badge[data-state="unavailable"] { --skycam-status-rgb: 255,139,139; }
+.skycam-badge[data-state="unavailable"] { --skycam-status-rgb: 142,180,205; }
 .skycam-badge:is([data-state="history"],[data-state="timelapse"]) { --skycam-status-rgb: 142,199,255; }
 
 .skycam-interval-badge {
@@ -1121,39 +1122,40 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outlin
   .app-footer { padding-bottom: max(18px, env(safe-area-inset-bottom,0px)); }
 }
 </style>
-<link href="/history.css?v=7" rel="stylesheet"/>
+<link href="/history.css?v=8" rel="stylesheet"/>
 <script src="/sensor-quality.js?v=2"></script>
+<script src="/charge-display.js?v=1"></script>
 <script src="/temperature-colours.js?v=1"></script>
-<script defer src="/history-chart.js?v=12"></script>
+<script defer src="/station-alerts.js?v=10"></script>
+<script defer src="/history-chart.js?v=13"></script>
 <script defer src="/solar-chart.js?v=1"></script>
 <script defer src="/power-chart-controls.js?v=1"></script>
 <script defer src="/station-power-chart.js?v=3"></script>
 <script defer src="/reading-trends.js?v=1"></script>
-<script defer src="/weather-dials.js?v=3"></script>
-<script defer src="/instruments.js?v=4"></script>
-<script defer src="/replay.js?v=1"></script>
+<script defer src="/weather-dials.js?v=4"></script>
+<script defer src="/instruments.js?v=5"></script>
+<script defer src="/replay.js?v=2"></script>
 <script defer src="/water-instruments.js?v=1"></script>
-<script defer src="/history.js?v=25"></script>
+<script defer src="/history.js?v=26"></script>
 <link rel="stylesheet" href="/water.css?v=11">
 <link rel="stylesheet" href="/water-instruments.css?v=1">
-<link rel="stylesheet" href="/station-shell.css?v=7">
-<script defer src="/station-shell.js?v=7"></script>
-<script defer src="/station-alerts.js?v=9"></script>
+<link rel="stylesheet" href="/station-shell.css?v=8">
+<script defer src="/station-shell.js?v=8"></script>
 <link rel="stylesheet" href="/dashboard.css?v=21">
-<link rel="stylesheet" href="/solar.css?v=6">
-<link rel="stylesheet" href="/yard-power.css?v=2">
-<script defer src="/yard-power.js?v=6"></script>
+<link rel="stylesheet" href="/solar.css?v=7">
+<link rel="stylesheet" href="/yard-power.css?v=3">
+<script defer src="/yard-power.js?v=7"></script>
 
-<script defer src="/solar.js?v=7"></script>
+<script defer src="/solar.js?v=8"></script>
 <link rel="stylesheet" href="/power-cards.css?v=5">
 <link rel="stylesheet" href="/forecast-summary.css?v=5">
 <script defer src="/forecast-summary-model.js?v=1"></script>
-<script defer src="/forecast-summary.js?v=5"></script>
+<script defer src="/forecast-summary.js?v=6"></script>
 <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
 <link rel="stylesheet" href="/radar.css?v=4">
 <link rel="stylesheet" href="/soil.css?v=3">
 <script defer src="/vendor/leaflet/leaflet.js"></script>
-<script defer src="/radar.js?v=4"></script>
+<script defer src="/radar.js?v=5"></script>
 <link rel="stylesheet" href="/theme-palette.css?v=1">
 <link rel="stylesheet" href="/instruments.css?v=4">
 <link rel="stylesheet" href="/replay.css?v=1">
@@ -1188,7 +1190,6 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outlin
   </div>
 </header>
 <main id="weatherData" data-current-readings>
-<p class="reading-status" id="currentReadingStatus" role="status" hidden></p>
 <div class="content-layout">
 <section aria-label="Primary weather readings" class="panel-card primary-card layout-primary">
 <div class="temperature-heroes">
@@ -1327,7 +1328,7 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outlin
 </div>
 <button aria-label="Show newer SkyCam image" class="skycam-nav skycam-nav-next" disabled="" id="skycamNext" onclick="stepSkyCam(1)" type="button">›</button>
 <div class="skycam-caption">
-<span id="skycamTime">Capture time unavailable</span>
+<span id="skycamTime">—</span>
 <div class="skycam-actions" aria-label="SkyCam playback controls">
 <button class="skycam-action" id="skycamTimelapse" type="button" onclick="toggleSkyCamTimelapse()" aria-label="Play the last 24 hours" aria-pressed="false" title="Play the last 24 hours"><span id="skycamTimelapseIcon" aria-hidden="true">▶</span><span class="skycam-action-text" id="skycamTimelapseLabel">Timelapse</span></button>
 <button class="skycam-action" id="skycamDownload" type="button" onclick="downloadSkyCamFrame()" aria-label="Download this SkyCam image" title="Download this image"><span aria-hidden="true">↓</span><span class="skycam-action-text">Download</span></button>
@@ -1549,7 +1550,7 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outlin
         <div class="solar-headroom"><span id="solarHeadroomLabel">Spare solar</span><strong id="solarHeadroom">–</strong></div>
         <div class="solar-coverage" id="solarCoverageBlock" hidden><span>Solar coverage</span><div class="solar-coverage-track" id="solarCoverageTrack" role="meter" aria-label="House covered by solar" aria-valuemin="0" aria-valuemax="100"><span id="solarCoverageFill"></span></div><strong id="solarCoverageText">–</strong></div>
       </div>
-      <p id="solarMessage" class="solar-message" role="status">Connecting to solar readings.</p>
+      <p id="solarMessage" class="solar-message" role="status" hidden></p>
       <div id="solarFlows" class="solar-main">
         <div class="solar-reading solar-production"><span class="solar-label"><span class="solar-dot solar-dot-generation" aria-hidden="true"></span>Solar · AC</span><strong id="solarAcPower">–</strong></div>
         <div id="solarLoadMetric" class="solar-reading"><span class="solar-label"><span class="solar-dot solar-dot-home" aria-hidden="true"></span>House</span><strong id="solarLoadPower">–</strong></div>
@@ -1649,7 +1650,7 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outlin
     <p id="yardPowerHistoryDetail" class="yard-power-history-detail">Waiting for historical data.</p>
     <div id="yardPowerChart" class="yard-power-chart"></div>
     <div class="yard-power-legend"><span class="yard-legend-battery">Battery · V</span><span class="yard-legend-panel">PV · V</span><span class="yard-legend-solar">Solar · W</span><span class="yard-legend-load">Load · W</span></div>
-    <details class="yard-power-method"><summary>About these readings</summary><p>Battery is green from 12.9 V and amber below. Below 13.8 V, charge is green when charging current exceeds controller-load current, and red otherwise. Controller load excludes any inverter connected directly to the battery. Historical gaps are not interpolated. Data is informational only.</p></details>
+    <details class="yard-power-method"><summary>About these readings</summary><p>Battery is green from 12.9 V and amber below. Below 13.8 V, green means charging exceeds the measured load. Red means the measured load has exceeded charging for five minutes in daylight. Overnight draw is neutral. Controller load excludes any inverter connected directly to the battery. Historical gaps are not interpolated. Data is informational only.</p></details>
   </div>
 </section>
 <footer class="app-footer">
@@ -1777,12 +1778,8 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outlin
     /*****************************
     * MAIN UPDATE FUNCTION *
     *****************************/
-    function setCurrentStatus(message = '', kind = 'warning') {
-      const status = document.getElementById('currentReadingStatus');
-      if (!status) return;
-      status.hidden = !message;
-      status.dataset.kind = kind;
-      status.textContent = message;
+    function reportWeatherFault(id, message = '') {
+      window.dispatchEvent(new CustomEvent('mw-fault', { detail: { id, message } }));
     }
 
     function updateWeatherData(data, twl = null) {
@@ -1823,7 +1820,7 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outlin
       put('feelsLikeVal', apparent, 1, '°C', tempColor(apparent));
       const feelsNote = document.getElementById('feelsLikeNote');
       const difference = valid(apparent) ? apparent - temperatureRaw : null;
-      feelsNote.textContent = !valid(apparent) ? 'Waiting for valid temperature, humidity and wind readings'
+      feelsNote.textContent = !valid(apparent) ? '—'
         : Math.abs(difference) < .5 ? 'Similar to the air temperature'
           : `${Math.abs(difference).toFixed(1)}°C ${difference > 0 ? 'warmer' : 'cooler'} than the air`;
       document.getElementById('feelsLikeBox').setAttribute('aria-label', valid(apparent)
@@ -1842,7 +1839,7 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outlin
       if (valid(radiant) && radiant >= 0) document.getElementById('radiantDiffVal').textContent = '+' + radiant.toFixed(1) + '°C';
       const dewDifference = [temperatureRaw, dewPoint].every(valid) ? temperatureRaw - dewPoint : null;
       put('dewDiffVal', valid(dewDifference) ? Math.abs(dewDifference) : null, 1, '°C');
-      document.getElementById('dewRelationText').textContent = valid(dewDifference) ? (dewDifference >= 0 ? 'above' : 'below') : 'unavailable';
+      document.getElementById('dewRelationText').textContent = valid(dewDifference) ? (dewDifference >= 0 ? 'above' : 'below') : '';
       for (const id of ['radiantDiffBox', 'dewDiffBox']) {
         const box = document.getElementById(id);
         box.style.backgroundColor = ''; box.style.borderColor = '';
@@ -1863,8 +1860,10 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outlin
       const panel = document.getElementById('solarPanelVal');
       put('solarPanelVal', rawSolarVoltage, 1, ' V');
       if (valid(rawSolarVoltage)) panel.textContent = valid(batteryVoltageVal) && rawSolarVoltage < batteryVoltageVal ? '🌙 0.0 V' : '☀️ ' + rawSolarVoltage.toFixed(1) + ' V';
-      const chargeColor = [chargeCurrent, loadCurrent, batteryVoltageVal].every(valid) && batteryVoltageVal < 13.8
-        ? (chargeCurrent > loadCurrent ? 'var(--battery-good)' : 'var(--battery-bad)') : '';
+      const chargeColor = window.MooreCharge?.color({
+        source: 'station', battery: batteryVoltageVal, charge: chargeCurrent, load: loadCurrent,
+        daylight: valid(solarRad) && solarRad > 0, observedAt: reading.observedAt
+      }) || '';
       put('chargeVal', chargeCurrent, 1, ' mA', chargeColor);
       put('peakWindGustVal', peakWindGustVal, 1, ' km/h', peakWindGustVal > 25 ? 'var(--red)' : peakWindGustVal > 10 ? 'var(--gust-warn)' : '');
       put('vectorWindSpeedVal', vectorWindSpeedVal);
@@ -1884,7 +1883,8 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outlin
       current.dataset.renderedAt = new Date().toISOString();
       current.dataset.unavailableSensors = String(reading.unavailable.length);
       delete current.dataset.fetchError;
-      setCurrentStatus(reading.unavailableNames.length ? 'Unavailable sensor readings: ' + reading.unavailableNames.join(', ') + '. Other readings are shown from the same observation.' : '');
+      reportWeatherFault('live');
+      reportWeatherFault('sensors', reading.unavailableNames.length ? 'Unavailable sensor readings: ' + reading.unavailableNames.join(', ') + '. Other readings are shown from the same observation.' : '');
       document.body.classList.add('weather-loaded');
       window.dispatchEvent(Object.assign(new Event('weather-reading-update'), { reading, twl }));
       return reading;
@@ -1914,8 +1914,8 @@ async function fetchWeather() {
       const current = document.getElementById('weatherData');
       current.dataset.fetchError = 'true';
       const retained = current.dataset.observedAt ? 'The previous observation is still shown. ' : '';
-      setCurrentStatus(retained + (error.name === 'TimeoutError' || error.name === 'AbortError'
-        ? 'The current-reading request timed out.' : 'The latest readings could not be loaded.') + ' Retrying automatically.', 'error');
+      reportWeatherFault('live', retained + (error.name === 'TimeoutError' || error.name === 'AbortError'
+        ? 'The current-reading request timed out.' : 'The latest readings could not be loaded.') + ' Retrying automatically.');
       window.dispatchEvent(new Event('weather-reading-update'));
       retryAttempts += 1;
       refreshTimeout = setTimeout(fetchWeather, Math.min(30000, 1000 * 2 ** Math.min(retryAttempts - 1, 5)));
@@ -2062,22 +2062,23 @@ function updateSkyCamControls() {
       : !skycamDisplayedEntry ? (skycamImageError || skycamHistoryError ? 'UNAVAILABLE' : 'WAITING')
         : skycamFollowLive && (!live || skycamImageError || skycamHistoryError) ? 'STALE'
           : latest && live ? 'LIVE' : 'HISTORY';
-    badge.textContent = 'SKYCAM · ' + state;
+    badge.textContent = 'SKYCAM · ' + (state === 'STALE' ? 'LAST IMAGE' : state === 'UNAVAILABLE' ? '—' : state);
     badge.dataset.state = state.toLowerCase();
   }
   const entry = skycamDisplayedEntry;
-  timeLabel.textContent = entry ? formatSkyCamTime(entry.capturedAt) : 'Capture time unavailable';
+  timeLabel.textContent = entry ? formatSkyCamTime(entry.capturedAt) : '—';
   const age = entry ? Date.now() - Date.parse(entry.capturedAt) : NaN;
   let position = skycamHistoryIndex >= 0 ? `${skycamHistoryIndex + 1} of ${skycamHistory.length}`
     : entry ? 'Previously loaded image' : hasHistory ? 'Image history available' : 'Waiting for image history';
   if (entry && skycamFollowLive && age > SKYCAM_FRESH_MS) position += ` · captured ${Math.floor(age / 60000)}m ago`;
-  if (entry && age < -90000) position += ' · check camera clock';
+  const issue = skycamHistoryError ? 'SkyCam history could not be refreshed.' :
+    skycamImageError ? 'SkyCam could not load the selected image. Retrying automatically.' :
+    age < -90000 ? 'Check the SkyCam clock.' :
+    skycamFollowLive && age > SKYCAM_FRESH_MS ? 'The latest SkyCam capture is overdue.' : '';
+  reportWeatherFault('camera', issue);
   if (skycamImageLoading) position += ' · loading image';
-  else if (skycamImageError) position = entry
-    ? position + (skycamFollowLive ? ' · latest image unavailable; retrying' : ' · image unavailable; retrying')
-    : 'Image unavailable; retrying';
-  else if (skycamHistoryError) position += ' · history unavailable; retrying';
-  else if (latest && live) position += ' · LIVE';
+  else if (!entry && issue) position = '—';
+  else if (latest && live && !issue) position += ' · LIVE';
   positionLabel.textContent = position;
 }
 

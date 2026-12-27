@@ -73,7 +73,7 @@
 
   function timingText(summary, now) {
     const rain = summary.rain;
-    if (!rain.complete) return rain.knownHours ? rain.knownHours + '/24 rain hours available · incomplete outlook' : 'Hourly rain amounts unavailable';
+    if (!rain.complete) return rain.knownHours ? rain.knownHours + '/24 rain hours available · incomplete outlook' : EMPTY;
     if (rain.hasRain === false) return 'No measurable rain forecast in the next 24h';
     if (rain.traceOnly) return 'Trace rain forecast · less than 0.1 mm per hour';
     if (!rain.nextWet) return 'Hourly rain timing unavailable';
@@ -229,7 +229,7 @@
       attribute(plot, 'aria-valuenow', selectedIndex);
       if (!selection) {
         const loading = !attempted;
-        text('forecastSummaryInspect', loading ? 'Hourly forecast loading.' : 'Hourly forecast unavailable.');
+        text('forecastSummaryInspect', loading ? 'Hourly forecast loading.' : EMPTY);
         attribute(plot, 'aria-valuetext', loading ? 'Forecast loading' : 'Forecast unavailable');
         return;
       }
@@ -244,18 +244,26 @@
       attribute(plot, 'aria-valuetext', spoken);
     }
 
+    function reportForecast(message) {
+      if (typeof window !== 'undefined' && typeof CustomEvent === 'function') {
+        window.dispatchEvent(new CustomEvent('mw-fault', {detail:{id:'forecast', message}}));
+      }
+    }
     function paint() {
       if (!model?.buildSummary) {
         attribute(card, 'data-state', 'unavailable');
         attribute(card, 'aria-busy', 'false');
-        text('forecastSummarySignal', 'Forecast unavailable');
-        text('forecastSummaryTiming', 'The full forecast is still available above.');
+        reportForecast('The forecast could not be loaded.');
+        text('forecastSummarySignal', EMPTY);
+        text('forecastSummaryTiming', '');
         return;
       }
       const currentTime = now();
       summary = model.buildSummary(data, currentTime);
       const loading = !attempted && !data;
       const state = loading ? 'loading' : failed && summary.usable ? 'stale' : summary.status;
+      reportForecast(loading ? '' : !summary.usable ? 'No current forecast is available.' :
+        state === 'stale' ? 'Forecast updates are delayed.' : '');
       attribute(card, 'data-state', state);
       attribute(card, 'aria-busy', loading ? 'true' : 'false');
       attribute(card, 'data-storm', summary.usable ? summary.storms.signal : 'unknown');
@@ -276,15 +284,15 @@
         }
         selectedIndex = Math.max(0, matchingIndex);
         selectedStart = summary.hours[selectedIndex].startMs;
-        text('forecastSummarySource', ' · ' + formatTime(summary.fetchedAtMs, true) + ' AEST' + (state === 'stale' ? ' · delayed' : ''));
+        text('forecastSummarySource', ' · ' + formatTime(summary.fetchedAtMs, true) + ' AEST' + (state === 'stale' ? ' · last forecast' : ''));
         attribute(node('forecastSummarySource'), 'title', 'Warwick area forecast fetched ' + fullDate.format(summary.fetchedAtMs) + ' AEST' + (state === 'stale' ? '; refresh delayed' : ''));
       } else {
         text('forecastSummaryRain', EMPTY);
         text('forecastSummaryChance', EMPTY);
         text('forecastSummaryTemps', EMPTY);
-        text('forecastSummarySignal', loading ? 'Loading the outlook…' : state === 'expired' ? 'Forecast has expired' : 'Forecast temporarily unavailable');
-        text('forecastSummaryTiming', loading ? 'Hourly rain, temperatures and storm outlook' : 'Retrying automatically');
-        text('forecastSummarySource', loading ? ' · Warwick area' : state === 'expired' ? ' · older than 6h' : ' · unavailable');
+        text('forecastSummarySignal', loading ? 'Loading the outlook…' : EMPTY);
+        text('forecastSummaryTiming', loading ? 'Hourly rain, temperatures and storm outlook' : '');
+        text('forecastSummarySource', ' · Warwick area');
         attribute(node('forecastSummarySource'), 'title', 'Warwick area forecast');
         selectedIndex = 0;
       }

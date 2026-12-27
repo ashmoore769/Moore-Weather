@@ -8,9 +8,10 @@
   const directions = ['north','north-north-east','north-east','east-north-east','east','east-south-east','south-east','south-south-east',
     'south','south-south-west','south-west','west-south-west','west','west-north-west','north-west','north-north-west'];
 
-  function shape(parent, tag, attributes) {
+  function shape(parent, tag, attributes, text) {
     const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
     for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+    if (text !== undefined) node.textContent = text;
     parent.append(node);
   }
   // Keep all 16 compass sectors distinct when the smallest dial hides subdivisions.
@@ -37,7 +38,7 @@
       lastAngle = previous + ((degrees - previous) % 360 + 540) % 360 - 180;
       needle.style.transform = 'rotate(' + lastAngle + 'deg)';
     } else lastAngle = undefined;
-    const status = !fresh ? 'Last reading' : speed === 0 ? 'Calm' : 'Unavailable';
+    const status = !fresh ? 'Last reading' : speed === 0 ? 'Calm' : '—';
     const route = active ? getWindDirection(degrees) + ' to ' + getWindDirection(degrees + 180) : '';
     const sector = Math.round(degrees / 22.5) % 16;
     byId('windLong').textContent = active ? 'From ' + route : status;
@@ -61,7 +62,7 @@
     marker.hidden = !valid(value);
     if (valid(value)) marker.style.setProperty('--position', Math.max(0, Math.min(100, (value + 10) / 70 * 100)) + '%');
     marker.dataset.mode = label.dataset.mode = mode;
-    label.textContent = !valid(value) ? 'Unavailable' : !fresh ? 'Last reading' : !fit ? 'Trend pending'
+    label.textContent = !valid(value) ? '—' : !fresh ? 'Last reading' : !fit ? 'Trend pending'
       : mode === 'steady' ? 'Steady · 30 min' : (fit.change < 0 ? '−' : '+') + Math.abs(fit.change).toFixed(1) + '° in 30 min';
     const explanation = !fit ? label.textContent : mode === 'steady' ? 'Steady over 30 minutes' :
       (fit.change < 0 ? 'Cooling' : 'Warming') + ' by ' + Math.abs(fit.change).toFixed(1) + ' degrees in 30 minutes';
@@ -89,7 +90,7 @@
     const marker = byId('twlMarker');
     byId('twlCard').hidden = estimate === undefined;
     byId('twlValue').textContent = value === null ? '—' : value.toFixed(1);
-    byId('twlStatus').textContent = !fresh ? 'Estimate paused' : value === null ? 'Estimate unavailable' : 'Estimated · current';
+    byId('twlStatus').textContent = value === null ? 'Station estimate' : 'Estimated · current';
     marker.setAttribute('visibility', value === null ? 'hidden' : 'visible');
     if (value !== null) {
       const [x,y] = point(value,61);
@@ -97,27 +98,45 @@
       marker.setAttribute('cy',y);
     }
   }
+  let thermalPoints;
   function history(points) {
+    thermalPoints = points;
     const plot = byId('twlHistory'), range = byId('twlRange');
     plot.replaceChildren();
     const values = Array.isArray(points) ? points.filter(valid) : [];
     range.hidden = !values.length;
-    byId('twlHistoryLabel').textContent = values.length ? '24 hours · 10 min' : 'History unavailable';
-    if (!values.length) return;
+    byId('twlHistoryLabel').textContent = values.length ? '24 hours · 10 min' : '—';
+    if (!values.length) {
+      range.textContent = '';
+      plot.setAttribute('aria-label', 'Thermal work limit · no estimates');
+      return;
+    }
     const low = Math.min(...values), high = Math.max(...values);
-    const spread = Math.max(5, high - low);
     range.textContent = '24-hour estimates · ' + low.toFixed(1) + ' to ' + high.toFixed(1) + ' W/m² · ' + values.length + ' of ' + points.length + ' intervals';
     plot.setAttribute('aria-label', range.textContent);
+    const width = plot.clientWidth, height = plot.clientHeight;
+    if (!width || !height) return;
+    plot.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+    plot.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
+    const pad = Math.max(0, (5 - (high - low)) / 2);
+    const ticks = [...new Set([low, high])].map(value => ({value, text: value.toFixed(1)}));
+    const layout = WeatherChart.previewLayout(width, height, {min: low - pad, max: high + pad, ticks});
+    for (const label of layout.labels) {
+      shape(plot, 'text', {class:'preview-tick', x:label.x, y:label.y, dy:'.34em', 'font-size':label.size}, label.text);
+    }
     let d = '', end;
     points.forEach((v,i) => {
       if (!valid(v)) return;
-      const x = 3 + 294 * i / Math.max(1,points.length - 1), y = 20 - 32 * (v - (high + low) / 2) / spread;
+      const x = layout.left + (layout.right - layout.left) * i / Math.max(1,points.length - 1), y = layout.y(v);
       d += (valid(points[i-1]) ? 'L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1);
       if (!valid(points[i-1]) && !valid(points[i+1])) shape(plot,'circle',{cx:x,cy:y,r:1.5,fill:'currentColor'});
       end = {cx:x,cy:y};
     });
     shape(plot, 'path', {d, fill:'none', stroke:'currentColor', 'stroke-width':1.9, 'stroke-linejoin':'round', 'vector-effect':'non-scaling-stroke'});
     shape(plot, 'circle', {...end, r:2.4, fill:'currentColor'});
+  }
+  if (typeof ResizeObserver === 'function') {
+    new ResizeObserver(() => { if (thermalPoints) history(thermalPoints); }).observe(byId('twlHistory'));
   }
   function render() {
     if (!latest) return;

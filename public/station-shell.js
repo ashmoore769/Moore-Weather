@@ -7,25 +7,39 @@
   let stationObserved = NaN, polled = NaN, failed = false, busy = false;
   const date = new Intl.DateTimeFormat('en-AU', {timeZone:'Australia/Brisbane', weekday:'short', day:'numeric', month:'short',year:'numeric'});
   const time = new Intl.DateTimeFormat('en-AU', {timeZone:'Australia/Brisbane',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+  let lastIssue = '';
   function paint() {
     const observed = current ? Date.parse(current.dataset.observedAt) : stationObserved;
     const received = current ? Date.parse(current.dataset.renderedAt) : polled;
     const age = Date.now() - Math.min(observed, received);
     const updateFailed = current ? current.dataset.fetchError === 'true' : failed;
     let label = 'CONNECTING', cls = 'fetching', text = 'Waiting for station';
-    if (observed > Date.now() + 90000) { label = 'CHECK'; cls = 'error'; text = 'Check station clock'; }
+    if (observed > Date.now() + 90000) { label = 'CHECK'; cls = 'error'; text = '—'; }
     else if (Number.isFinite(age)) {
       label = age <= 90000 ? 'LIVE' : age <= 180000 ? 'DELAYED' : 'STALE';
       cls = age <= 90000 ? 'connected' : age <= 180000 ? 'fetching' : 'error';
       const seconds = Math.max(0, Math.floor(age / 1000));
       text = 'Observed ' + (seconds < 5 ? 'just now' : seconds < 60 ? seconds + 's ago' : seconds < 3600 ? Math.floor(seconds / 60) + 'm ago' : Math.floor(seconds / 3600) + 'h ' + Math.floor(seconds % 3600 / 60) + 'm ago');
-      if (current && Number(current.dataset.unavailableSensors) > 0 && age <= 90000) { label = 'PARTIAL'; cls = 'fetching'; text += ' · some sensors unavailable'; }
+      if (current && Number(current.dataset.unavailableSensors) > 0 && age <= 90000) { label = 'PARTIAL'; cls = 'fetching'; }
     }
     if (updateFailed) {
       label = Number.isFinite(observed) ? 'STALE' : 'OFFLINE'; cls = 'error';
-      text = Number.isFinite(observed) ? text + ' · update failed' : 'Readings unavailable; retrying';
     }
-    badge.textContent = '● ' + label;
+    // Only the observation time belongs beside the readings. Keep failure details in Alerts.
+    const issue = label === 'CHECK' ? 'The station observation time is ahead of the clock.' :
+      label === 'STALE' && !updateFailed ? 'The latest station observation is overdue.' :
+      !current && failed ? 'Station status could not be refreshed.' : '';
+    if (issue !== lastIssue) {
+      lastIssue = issue;
+      window.dispatchEvent(new CustomEvent('mw-fault', { detail: { id: 'station-clock', message: issue } }));
+    }
+    badge.dataset.state = label.toLowerCase();
+    const quiet = !['LIVE', 'CONNECTING'].includes(label);
+    if (quiet) {
+      text = !Number.isFinite(observed) || observed > Date.now() + 90000 ? '—' : text;
+      cls = 'recorded';
+    }
+    badge.textContent = quiet ? (Number.isFinite(observed) ? 'RECORDED' : '—') : '● ' + label;
     badge.className = 'status-badge ' + cls;
     if (detail) detail.textContent = text;
     if (Number.isFinite(observed)) {

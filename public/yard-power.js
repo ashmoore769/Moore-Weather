@@ -1,6 +1,7 @@
 /* Independent Yard Power dashboard. No simulated live readings. */
 (function () {
   'use strict';
+  const chargeDisplay = typeof module === 'object' && module.exports ? require('./charge-display') : window.MooreCharge;
   // Presentation follows the accepted telemetry ranges; invalid/missing values
   // stay neutral and are never converted to an apparent zero measurement.
   const metricMap = [
@@ -12,7 +13,7 @@
     ['controllerTempC', 'yardControllerTemp', 1, -50, 125],
   ];
   const validReading = (value, min, max) => Number.isFinite(value) && value >= min && value <= max;
-  function readingPresentation(sample) {
+  function readingPresentation(sample, fresh = true) {
     const readings = Object.fromEntries(metricMap.map(([key, id, digits, min, max]) => {
       const value = validReading(sample?.[key], min, max) ? sample[key] : null;
       return [id, { value, text: value === null ? '–' : value.toFixed(digits), color: '' }];
@@ -23,8 +24,12 @@
     readings.yardChargeA.title = '';
     // Both measurements are amperes. Controller load excludes any inverter
     // wired directly to the battery; displayed load watts cannot substitute.
-    if (battery !== null && battery < 13.8 && charge !== null && validReading(load, 0, 200)) {
-      readings.yardChargeA.color = charge > load ? 'var(--battery-good)' : 'var(--battery-bad)';
+    const validLoad = validReading(load, 0, 200);
+    const panel = readings.yardPvV.value, watts = readings.yardPvPower.value;
+    const daylight = watts > 0 || (panel !== null && battery !== null && panel > battery);
+    readings.yardChargeA.color = chargeDisplay?.color({ source: 'yard', battery, charge,
+      load: validLoad ? load : null, daylight: fresh && daylight, observedAt: sample?.observedAt }) || '';
+    if (battery !== null && battery < 13.8 && charge !== null && validLoad) {
       readings.yardChargeA.title = 'Charge ' + charge.toFixed(2) + ' A compared with controller load ' + load.toFixed(2) + ' A only. Directly connected inverter loads are excluded.';
     }
     return readings;
@@ -45,13 +50,19 @@
   let historyPoints = [], historyRange = range, historyEnd = Date.now();
   let renderedWidth = 0;
   let enabled = null;
-  let lastAttemptError = false;
+  let serverStatus = 'waiting';
+  const faults = new Map();
+  function report(id, message) {
+    if (faults.get(id) === message) return;
+    faults.set(id, message);
+    window.dispatchEvent(new CustomEvent('mw-fault', { detail: { id, message } }));
+  }
   const formatTime = new Intl.DateTimeFormat('en-AU', {
-    timeZone: 'Australia/Brisbane', hour: '2-digit', minute: '2-digit', hour12: false
+    timeZone: 'Australia/Brisbane', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
   });
   const clock = value => {
     const timestamp = Date.parse(value || '');
-    return Number.isFinite(timestamp) ? formatTime.format(timestamp) + ' AEST' : 'Unavailable';
+    return Number.isFinite(timestamp) ? formatTime.format(timestamp) + ' AEST' : '–';
   };
   const element = id => document.getElementById(id);
   const escapeSvg = value => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
@@ -148,28 +159,29 @@
   }
 
   function paint() {
-    for (const [id, reading] of Object.entries(readingPresentation(current))) {
+    if (enabled !== true) return;
+    const observed = Date.parse(current?.observedAt || '');
+    const diff = Date.now() - observed;
+    const fresh = serverStatus === 'fresh' && diff >= 0 && diff <= 180000;
+    const state = serverStatus === 'unavailable' ? 'unavailable' : !current ? 'waiting' : fresh ? 'fresh' : 'stale';
+    for (const [id, reading] of Object.entries(readingPresentation(current, fresh))) {
       const target = element(id);
       if (!target) continue;
       target.textContent = reading.text;
       target.style.color = reading.color;
       if ('title' in reading) target.title = reading.title;
     }
-    if (enabled !== true) return;
-    const observed = Date.parse(current?.observedAt || '');
-    const diff = Number.isFinite(observed) ? Date.now() - observed : Infinity;
-    const state = !current ? 'waiting' : diff >= 0 && diff <= 180000 ? 'fresh' : 'stale';
-    card.dataset.state = lastAttemptError ? 'unavailable' : state;
-    status.dataset.state = lastAttemptError ? 'unavailable' : state;
-    status.textContent = lastAttemptError ? 'UNAVAILABLE' : state === 'fresh' ? 'LIVE' : state === 'stale' ? 'DELAYED' : 'WAITING';
-    const ageMin = Number.isFinite(diff) ? Math.max(0, Math.floor(diff / 60000)) : 0;
-    age.textContent = current ? (ageMin < 1 ? 'Just updated' : ageMin + ' min ago') : 'No reading';
-    age.title = current ? 'Observed ' + clock(current.observedAt) : 'Waiting for first valid reading';
-    summary.textContent = lastAttemptError
-      ? 'Stored measurements remain available while the feed recovers.'
-      : !current ? 'Waiting for the first EPEVER measurement.'
-        : state === 'fresh' ? 'MT50 passive telemetry · Updated ' + clock(current.observedAt)
-          : 'Last valid measurement ' + clock(current.observedAt) + ' · no fresh readings';
+    card.dataset.state = status.dataset.state = state;
+    status.hidden = !fresh;
+    status.textContent = fresh ? 'LIVE' : '';
+    const ageMin = Math.floor(diff / 60000);
+    const stamp = current ? clock(current.observedAt) : '–';
+    age.textContent = fresh ? (ageMin < 1 ? 'Just updated' : ageMin + ' min ago')
+      : current ? 'Last reading ' + stamp : '–';
+    age.title = current ? 'Observed ' + stamp : '';
+    summary.hidden = true;
+    report('yard', state === 'unavailable' ? 'Yard Power could not refresh.' :
+      state === 'stale' ? 'Yard Power has no fresh readings. Last observation ' + stamp + '.' : '');
   }
 
   async function getJson(url) {
@@ -187,15 +199,21 @@
       if (!payload || payload.enabled === false) {
         enabled = false;
         card.hidden = true;
+        report('yard', '');
+        report('yard-history', '');
         return;
       }
+      if (payload.enabled !== true || !['waiting', 'fresh', 'stale', 'unavailable'].includes(payload.status) ||
+          (payload.current && !Number.isFinite(Date.parse(payload.current.observedAt)))) throw Error('Invalid yard telemetry');
       enabled = true;
       card.hidden = false;
       current = payload.current || current;
-      lastAttemptError = payload.status === 'unavailable';
+      serverStatus = !payload.current && payload.status === 'fresh' ? 'waiting' : payload.status;
       paint();
     } catch {
-      if (enabled === true) { lastAttemptError = true; paint(); }
+      serverStatus = 'unavailable';
+      report('yard', 'Yard Power could not refresh.');
+      paint();
     }
   }
 
@@ -204,11 +222,12 @@
     const requestedRange = range;
     try {
       const payload = await getJson('/api/yard-power?range=' + encodeURIComponent(requestedRange));
-      if (!payload || payload.enabled !== true || requestedRange !== range) return;
+      if (!payload || payload.enabled !== true || requestedRange !== range || enabled !== true) return;
+      if (!Array.isArray(payload.history)) throw Error('Invalid yard history');
       latestHistory = payload.history;
       historyRange = requestedRange; historyEnd = Date.now();
       const bounds = { start: historyEnd - durations[historyRange], end: historyEnd };
-      historyPoints = (Array.isArray(latestHistory) ? latestHistory : [])
+      historyPoints = latestHistory
         .filter(point => Number.isFinite(Date.parse(point?.observedAt)))
         .map(point => ({ ...point, time: Date.parse(point.observedAt) }))
         .filter(point => point.time >= bounds.start && point.time <= bounds.end).sort((a, b) => a.time - b.time);
@@ -217,8 +236,15 @@
         items: historyPoints.map(point => ({ t: point.time, values: series.map(item => ({
           name: item.short, unit: item.axis, precision: 2, value: point[item.field] })) })) });
       drawHistory();
+      report('yard-history', '');
     } catch {
-      historySummary.textContent = 'Historical readings temporarily unavailable.';
+      if (requestedRange !== range || enabled !== true) return;
+      if (latestHistory && requestedRange !== historyRange) {
+        range = historyRange;
+        controls.forEach(control => control.setAttribute('aria-pressed', String(control.dataset.yardRange === range)));
+      }
+      historySummary.textContent = latestHistory ? 'Last recorded · ' + historyRange + ' · AEST' : '–';
+      report('yard-history', 'Yard Power history could not refresh.');
     }
   }
 

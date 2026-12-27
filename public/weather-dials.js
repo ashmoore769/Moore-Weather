@@ -170,15 +170,15 @@
       const humidityDelta = moisture === null ? null : delta('humidity');
       const pressureReading = fresh ? quality.currentPressure(hpa) : null;
       const pressureDelta = pressureReading === null ? null : delta('pressure');
-      const pending = available => !fresh ? 'Last reading' : available ? 'Trend pending' : 'Unavailable';
+      const pending = available => !fresh ? 'Last reading' : available ? 'Trend pending' : '—';
       paint(humidity, humidityDelta === null ? pending(moisture !== null) : signed(humidityDelta) + ' pts in 3 h',
         drop(moisture), moisture === null);
       paint(pressure, pressureDelta === null ? pending(pressureReading !== null) : signed(pressureDelta) + ' hPa in 3 h',
         gauge(pressureReading), pressureReading === null);
       const irradiance = fresh && valid(radiation, '6') ? radiation : null;
       const state = irradiance === null ? null : daylight(forecast, Date.now());
-      paint(solar, !fresh ? 'Last reading' : irradiance === null ? 'Unavailable' :
-        state?.caption || 'Sun times unavailable', sun(irradiance, state?.night), irradiance === null);
+      paint(solar, !fresh ? 'Last reading' : irradiance === null ? '—' :
+        state?.caption || '—', sun(irradiance, state?.night), irradiance === null);
       const pair = fresh ? spread(point, air) : null;
       dew.graphic.toggleAttribute('data-muted', !pair);
       dew.graphic.innerHTML = pair ?

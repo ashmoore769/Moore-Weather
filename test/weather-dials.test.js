@@ -113,7 +113,7 @@ test('live pressure follows the corrected number, with or without a three-hour t
   assert.equal(read(1021.9), '22.50'); // At 1020 displayed the needle meets the fish.
   for (const [raw, angle] of [[996.9, '-90.00'], [1016.9, '0.00'], [1036.9, '90.00'],
     [980, '-90.00'], [1050, '90.00'], [810, undefined], [null, undefined]]) assert.equal(read(raw), angle);
-  assert.equal(detail.textContent, 'Unavailable');
+  assert.equal(detail.textContent, '—');
 });
 
 test('irradiance, not time of day, sets the daytime position and the same arch stays at night', t => {
@@ -132,7 +132,7 @@ test('irradiance, not time of day, sets the daytime position and the same arch s
   assert.equal(read(1500), '86.00 54.00');
   assert.equal(read(1700), '86.00 54.00');
   assert.equal(read(750, null), '48.00 16.00');
-  assert.equal(detail.textContent, 'Sun times unavailable');
+  assert.equal(detail.textContent, '—');
   assert.equal(read(2200), undefined);
   const night = noon + 7 * hour;
   Date.now.mock.mockImplementation(() => night);
@@ -170,5 +170,5 @@ test('mounted dials clear stale markers and distinguish zero readings from unava
   assert.doesNotMatch(solar[1].innerHTML, /solar-marker|solar-moon/);
   assert.equal(dew[1].innerHTML, '');
   dials.update([], series, noon, true, null);
-  for (const [detail] of [humidity, pressure, solar]) assert.equal(detail.textContent, 'Unavailable');
+  for (const [detail] of [humidity, pressure, solar]) assert.equal(detail.textContent, '—');
 });

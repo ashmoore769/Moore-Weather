@@ -26,6 +26,7 @@ function readings(includeHistory = true) {
   }[mode] || {};
   const day = { date: '2026-11-14', since: iso(now - 4 * 3600000), through: iso(now), quality: 'partial', sampleCount: 240,
     coveredSeconds: 14340, expectedSeconds: 43200, coveragePercent: 33.2, coverageSeconds: { load: 14340, solarToHome: 14340, grid: 14340, generation: 14340 },
+    gridIntervals: [[28800, 35940], [36000, 43200]],
     gridImportWh: 1200, gridExportWh: 9200, loadWh: 8000, solarToHomeWh: 6800, generatedAcWh: 16000,
     importCost: .3467376, exportCredit: .552552, supplyCost: 1.805078, netCost: 1.5992636 };
   const days = Array.from({ length: 30 }, (_, index) => {
@@ -416,6 +417,7 @@ async function touchNavigation(page, context, engine) {
             assert.equal(await page.locator('#solarHeadroom').textContent(), '3.00 kW');
             assert.match(await page.locator('#solarLiveMoney').textContent(), /\$0.18\/hr/);
             assert.match(await page.locator('#solarDayNote').textContent(), /85%/);
+            assert.equal(await page.locator('#solarTodaySupply').textContent(), 'Net grid −$0.21\nSupply $1.81');
             assert.equal(await page.locator('#solarChartEmpty').isVisible(), false);
             await liveReadingColours(page, ['good', 'cool', 'good']);
             const reviewName = `solar-${engine.name()}-${width}-dark-system-${theme}`;
@@ -452,6 +454,8 @@ async function touchNavigation(page, context, engine) {
 
             await page.locator('#solarTabLog').focus(); await page.keyboard.press('ArrowRight');
             await panelState(page, 'details', true);
+            assert.equal(await page.locator('#solarGridTimeline svg rect').count(), 2);
+            assert.match(await page.locator('#solarGridTimeline').textContent(), /33% recorded/);
             await layout(page, width, reviewName + '-details');
             for (const id of ['solarPvPower', 'solarRatesNote', 'solarDayDetail', 'solarTodayNote', 'solarEnergyThrough', 'solarObservedDetail']) {
               assert.equal(await page.locator('#' + id).isVisible(), true, id + ' must remain available in Details');
@@ -486,7 +490,7 @@ async function touchNavigation(page, context, engine) {
               await liveReadingColours(page, ['neutral', 'neutral', 'caution']);
               await refresh(page, 'battery-unknown');
               await liveReadingColours(page, ['neutral', 'neutral', 'good']);
-              assert.equal(await page.locator('#solarHeadline').textContent(), 'Partial data');
+              assert.equal(await page.locator('#solarHeadline').textContent(), 'Solar power');
             }
             await refresh(page, 'missing');
             assert.equal(await page.locator('#homeSolar').getAttribute('data-state'), 'partial');
@@ -505,6 +509,9 @@ async function touchNavigation(page, context, engine) {
             assert.equal(await page.locator('#homeSolar').getAttribute('data-state'), 'stale');
             assert.equal(await page.locator('#solarPvPower').textContent(), '0.00 kW');
             assert.equal(await page.locator('#solarObserved').textContent(), observed);
+            assert.equal(await page.locator('#solarMessage').isVisible(), false);
+            assert.equal(await page.locator('#solarStatus').isVisible(), false);
+            assert.equal(await page.locator('#solarHeadline').textContent(), 'Last reading');
             await liveReadingColours(page, ['neutral', 'neutral', 'neutral']);
             await refresh(page, 'recovered');
             assert.equal(await page.locator('#homeSolar').getAttribute('data-state'), 'fresh');

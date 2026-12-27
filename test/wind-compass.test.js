@@ -56,7 +56,7 @@ test('the wind-from bearing rotates a south-facing arrow and names both ends of 
 test('calm, unavailable and stale readings clear the arrow and both route labels', () => {
   const { read, nodes } = compass();
   for (const [degrees, speed, age, expected] of [
-    [180, 0, 0, 'Calm'], [null, 6, 0, 'Unavailable'], [90, null, 0, 'Unavailable'], [90, 6, 181000, 'Last reading']
+    [180, 0, 0, 'Calm'], [null, 6, 0, '—'], [90, null, 0, '—'], [90, 6, 181000, 'Last reading']
   ]) {
     read(90);
     read(degrees, speed, age);

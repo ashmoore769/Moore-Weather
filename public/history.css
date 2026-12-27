@@ -10,6 +10,12 @@
 .history-card:hover { border-color: var(--accent); }
 .history-spark { display: block; grid-column: 1 / -1; min-width: 0; margin-top: 8px; color: var(--history-color, var(--accent)); }
 .history-spark > svg { display: block; width: 100%; height: 35px; overflow: visible; }
+.history-spark text.preview-tick, #twlHistory text.preview-tick {
+  fill:var(--muted); font-family:inherit; font-weight:550; letter-spacing:0;
+  font-variant-numeric:tabular-nums; text-anchor:end;
+}
+.history-spark .preview-guide { stroke:var(--muted); opacity:.22; stroke-dasharray:2 3; }
+.history-spark .preview-guide.full-supply { opacity:.52; stroke-dasharray:4 3; }
 .history-spark-caption { display: flex; justify-content: space-between; gap: 6px; margin-top: 4px; color: var(--muted); font-size: 9px; font-weight: 600; line-height: 1.3; letter-spacing: .1px; }
 .history-spark-caption span:last-child { white-space: nowrap; }
 .history-spark-caption .history-arrow { display: flex; align-items: center; flex: none; width: 12px; height: 16px; color: var(--history-color, var(--accent)); }
@@ -27,7 +33,7 @@
 .metric-row .history-spark > svg { height: 24px; }
 .soil-reading-value.history-card { min-width: 0; border-radius: 5px; }
 .soil-reading-value .history-spark { width: 100%; margin-top: 3px; color: #90e0d1; }
-.soil-reading-value .history-spark > svg { height: 18px; }
+.soil-reading-value .history-spark > svg { height: 18px; overflow: hidden; }
 .soil-reading-value .history-spark-caption { display: none; }
 .soil-profile-plot:has(.history-card) { height: 395px; }
 .soil-profile-plot:has(.history-card) .soil-probe-image { height: 371px; left: -33px; }

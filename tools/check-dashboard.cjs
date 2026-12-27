@@ -368,7 +368,7 @@ async function waterTimestampStates(page, width) {
         const times = [...group.querySelectorAll('[data-water-label]')];
         if (!group.querySelector('.water-time-shared').hidden || times.some(time => time.hidden)) return false;
         if (state === 'same-label-different-times') return times[0].dataset.reportText === times[1].dataset.reportText;
-        if (state === 'different-availability') return /unavailable/.test(times[1].textContent);
+        if (state === 'different-availability') return /Last available/i.test(times[1].textContent);
         if (state === 'missing-secondary') return document.getElementById(times[1].id.replace(/Time$/, '')).textContent === '—';
         return times[0].dataset.reportText !== times[1].dataset.reportText;
       });
@@ -720,7 +720,7 @@ async function initialCameraRecovery(page) {
     assert.equal(await startup.evaluate(() => skycamFollowLive), true);
     assert.equal(await startup.locator('#skycamBadge').getAttribute('data-state'), 'stale');
     assert.equal(await startup.locator('#skycamBadge').evaluate(node => getComputedStyle(node, '::before').backgroundColor), 'rgb(255, 205, 95)');
-    assert.match(await startup.locator('#skycamPosition').textContent(), /latest image unavailable; retrying/);
+    assert.doesNotMatch(await startup.locator('#skycamPosition').textContent(), /unavailable|retrying/);
     await startup.evaluate(() => refreshSkyCam());
     assert.equal(await startup.locator('#skycamTime').textContent(), oldTimestamp);
     assert.equal(imageRequests.length, 2);
@@ -749,8 +749,9 @@ async function failurePaths(page, browserName) {
   await page.evaluate(() => fetchWeather());
   assert.equal(await page.locator('#timeVal').textContent(), previousTime);
   assert.equal(await page.locator('#weatherData').getAttribute('data-observed-at'), previousObservation);
-  assert.match(await page.locator('#statusBadge').textContent(), /STALE/);
-  assert.match(await page.locator('#currentReadingStatus').textContent(), /previous observation/);
+  assert.equal(await page.locator('#statusBadge').getAttribute('data-state'), 'stale');
+  assert.equal(await page.locator('#statusBadge').textContent(), 'RECORDED');
+  assert.match(await page.locator('#activeAlertList [data-source=live]').textContent(), /previous observation/);
   await currentReadingsLayout(page, 'stale');
   currentMode = 'partial'; await page.evaluate(() => fetchWeather());
   assert.equal(await page.locator('#tempVal').textContent(), '25.7');
@@ -759,7 +760,8 @@ async function failurePaths(page, browserName) {
   assert.equal(await page.locator('#blackGlobeTempValUnit').isVisible(), false);
   assert.equal(await page.locator('#soilTemp10Val').textContent(), '--');
   assert.equal(await page.locator('#radiantDiffVal').textContent(), '--');
-  assert.match(await page.locator('#statusBadge').textContent(), /PARTIAL/);
+  assert.equal(await page.locator('#statusBadge').getAttribute('data-state'), 'partial');
+  assert.equal(await page.locator('#statusBadge').textContent(), 'RECORDED');
   await currentReadingsLayout(page, 'partial');
   currentMode = 'hang';
   await page.evaluate(async () => {
@@ -767,7 +769,7 @@ async function failurePaths(page, browserName) {
     AbortSignal.timeout = ms => timeout.call(AbortSignal, ms === 12000 ? 40 : ms);
     try { await fetchWeather(); } finally { AbortSignal.timeout = timeout; }
   });
-  assert.match(await page.locator('#currentReadingStatus').textContent(), /timed out/);
+  assert.match(await page.locator('#activeAlertList [data-source=live]').textContent(), /timed out/);
   assert.equal(await page.locator('#fetchBtn').isDisabled(), false);
   await currentReadingsLayout(page, 'timeout');
   currentMode = 'fresh'; await page.evaluate(() => fetchWeather());
@@ -813,7 +815,7 @@ async function failurePaths(page, browserName) {
       assert.equal(await page.locator('#skycamTime').textContent(), cameraTime);
       assert.equal(await page.evaluate(()=>skycamDisplayedEntry?.id), 'fixture-old');
       assert.match(await page.locator('#skycamImageStage .is-active').getAttribute('src'), /fixture-old/);
-      assert.match(await page.locator('#skycamBadge').textContent(), /STALE/);
+      assert.match(await page.locator('#skycamBadge').textContent(), /LAST IMAGE/);
     }
     skycamFailNewest = false;
     await expectImageResponse(200, 'recovery request');
@@ -824,7 +826,7 @@ async function failurePaths(page, browserName) {
     assert.equal(new URL(await page.locator('#skycamImageStage .is-active').getAttribute('src'), page.url()).pathname, incoming.url);
     assert.deepEqual(await page.evaluate(()=>({id:skycamDisplayedEntry.id,url:skycamDisplayedEntry.url})), {id:incoming.id,url:incoming.url});
     await page.evaluate(fixtureNow => {Date.now=()=>fixtureNow+3600000;updateSkyCamControls();}, now);
-    assert.match(await page.locator('#skycamBadge').textContent(), /STALE/);
+    assert.match(await page.locator('#skycamBadge').textContent(), /LAST IMAGE/);
   } finally {
     skycamFailNewest = false;
     cameraFrames.pop();
@@ -1074,20 +1076,20 @@ async function failurePaths(page, browserName) {
             assert.equal(await page.locator('#historyStatus').isVisible(),false);
             historyMode='stale';
             await page.evaluate(()=>window.__refreshCallbacks.forEach(fn=>fn()));
-            await page.waitForFunction(()=>!document.getElementById('historyStatus').hidden);
-            assert.match(await page.locator('#historyStatus').textContent(),/10-minute/);
+            await page.waitForFunction(()=>document.querySelector('#activeAlertList [data-source=history]')?.textContent.includes('10-minute'));
+            assert.equal(await page.locator('#historyStatus').count(),0);
             assert.equal(await page.locator('#stationAlertsBtn').evaluate(n=>n.classList.contains('history-warning')),true);
-            const warningBox=await page.locator('#historyStatus').boundingBox();
-            assert.ok(warningBox.x>=0 && warningBox.x+warningBox.width<=width+1);
-            await page.locator('#historyStatus button').click();
+            await page.locator('#stationAlertsBtn').click();
+            if (!await page.locator('#historyFeedStatus').isVisible()) await page.locator('#savedHistory summary').click();
             assert.match(await page.locator('#historyFeedStatus').textContent(),/needs attention/);
             assert.match(await page.locator('.alert-dialog').textContent(),/every 15 minutes/);
             await page.locator('#alertClose').click();
             historyMode='gaps';await page.evaluate(()=>window.__refreshCallbacks.forEach(fn=>fn()));
             await page.waitForFunction(()=>document.getElementById('historyFeedStatus').textContent.includes('4 missing intervals'));
             assert.equal(await page.locator('#historyStatus').isVisible(),false,'Older gaps must not leave a dashboard warning when current feeds recover');
-            assert.equal(await page.locator('#stationAlertsBtn').evaluate(n=>n.classList.contains('history-warning')),true);
+            assert.equal(await page.locator('#activeAlertList [data-source=history]').count(),0);
             await page.locator('#stationAlertsBtn').click();
+            if (!await page.locator('#historyFeedStatus').isVisible()) await page.locator('#savedHistory summary').click();
             assert.equal(await page.locator('#historyFeedStatus').isVisible(),true);
             assert.match(await page.locator('#historyFeedStatus').textContent(),/2 unresolved gaps/);
             assert.match(await page.locator('#historyAlertSummary').textContent(),/Current history feeds are up to date/);
@@ -1095,19 +1097,19 @@ async function failurePaths(page, browserName) {
             await page.locator('#alertClose').click();
             if(pagePath.includes('index'))await reviewScreenshot(page,engine,width,'current-archive-gaps');
             historyMode='error';await page.evaluate(()=>window.__refreshCallbacks.forEach(fn=>fn()));
-            await page.waitForFunction(()=>document.querySelector('#historyStatus p').textContent.includes('unavailable'));
-            assert.equal(await page.locator('#historyStatus').isVisible(),true,'Unavailable current history status remains actionable');
+            await page.waitForFunction(()=>document.querySelector('#activeAlertList [data-source=history]')?.textContent.includes('unavailable'));
+            assert.equal(await page.locator('#historyStatus').count(),0);
+            assert.equal(await page.locator('#stationAlertsBtn').evaluate(n=>n.classList.contains('history-warning')),true);
             historyMode='fresh';await page.evaluate(()=>window.__refreshCallbacks.forEach(fn=>fn()));
-            await page.waitForFunction(()=>document.getElementById('historyStatus').hidden);
-            assert.equal(await page.locator('#stationAlertsBtn').evaluate(n=>n.classList.contains('history-warning')),false);
+            await page.waitForFunction(()=>!document.querySelector('#activeAlertList [data-source=history]'));
             assert.deepEqual(errors, []);
             checked++;
           }
           historyMode='stale';
           await page.goto(origin + '/forecast.html'); await navigation(page,width);
           await readablePalette(page);
-          await page.waitForFunction(()=>document.getElementById('historyStatus') && !document.getElementById('historyStatus').hidden);
-          assert.match(await page.locator('#historyStatus').textContent(),/10-minute/);
+          await page.waitForFunction(()=>document.querySelector('#activeAlertList [data-source=history]'));
+          assert.match(await page.locator('#activeAlertList [data-source=history]').textContent(),/10-minute/);
           historyMode='fresh';
           await page.locator('.dashboard-history-button').click();
           await historyReady(page,'10m',24);

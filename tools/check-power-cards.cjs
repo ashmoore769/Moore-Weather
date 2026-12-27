@@ -14,7 +14,7 @@ let mode = 'fresh', historyMode = 'continuous', requests = 0, dataRequests = 0;
 const historyRequests = [];
 const dashboard = fs.readFileSync(path.join(root, 'index.html'), 'utf8')
   .replace(/<script\b([^>]*)>[\s\S]*?<\/script>/gi, (tag, attributes) =>
-    /\bsrc="\/(?:solar-chart|power-chart-controls|station-power-chart|yard-power|theme)\.js\b/.test(attributes) ? tag : '');
+    /\bsrc="\/(?:solar-chart|charge-display|power-chart-controls|station-power-chart|yard-power|theme)\.js\b/.test(attributes) ? tag : '');
 
 const template = timestamp => ({
   observedAt: new Date(timestamp).toISOString(),
@@ -508,8 +508,10 @@ const server = http.createServer((req, res) => {
                 assert.equal(dataRequests, beforeZoom, range + ' zoom/reset uses already fetched readings');
               }
               mode = 'stale'; await page.reload();
-              await page.waitForFunction(() => document.querySelector('#yardPowerStatus').textContent === 'DELAYED');
-              assert.equal(await page.locator('#yardPowerSummary').isVisible(), true);
+              await page.waitForFunction(() => document.querySelector('#yardPower').dataset.state === 'stale');
+              assert.equal(await page.locator('#yardPowerStatus').isVisible(), false);
+              assert.equal(await page.locator('#yardPowerSummary').isVisible(), false);
+              assert.match(await page.locator('#yardPowerAge').textContent(), /Last reading .*AEST/);
               assert.doesNotMatch(await page.locator('#yardBatteryV').textContent(), /^0\.00$/, 'stale is not represented as zero battery');
               mode = 'fresh';
             }
