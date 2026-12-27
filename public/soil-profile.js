@@ -322,9 +322,15 @@
     refresh();
   });
   paintRows();
-  new IntersectionObserver(([entry]) => {
-    near = entry.isIntersecting;
+  function proximity(value) {
+    near = value;
     if (!near) pause();
     else refresh();
-  }, {rootMargin:'500px 0px'}).observe(card);
+  }
+  const observer = new IntersectionObserver(entries => {
+    // Several crossings may arrive together while the layout reparents the card.
+    proximity(entries.at(-1).isIntersecting);
+  }, {rootMargin:'500px 0px'});
+  observer.observe(card);
+  card.addEventListener('focusin', () => proximity(true));
 })();
