@@ -1134,6 +1134,7 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outlin
 <script defer src="/reading-trends.js?v=1"></script>
 <script defer src="/weather-dials.js?v=4"></script>
 <script defer src="/instruments.js?v=5"></script>
+<script defer src="/weather-extras.js?v=1"></script>
 <script defer src="/replay.js?v=2"></script>
 <script defer src="/water-instruments.js?v=1"></script>
 <script defer src="/history.js?v=26"></script>
@@ -1141,7 +1142,7 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outlin
 <link rel="stylesheet" href="/water-instruments.css?v=1">
 <link rel="stylesheet" href="/station-shell.css?v=8">
 <script defer src="/station-shell.js?v=8"></script>
-<link rel="stylesheet" href="/dashboard.css?v=21">
+<link rel="stylesheet" href="/dashboard.css?v=22">
 <link rel="stylesheet" href="/solar.css?v=7">
 <link rel="stylesheet" href="/yard-power.css?v=3">
 <script defer src="/yard-power.js?v=7"></script>
@@ -1153,11 +1154,14 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outlin
 <script defer src="/forecast-summary.js?v=6"></script>
 <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
 <link rel="stylesheet" href="/radar.css?v=4">
-<link rel="stylesheet" href="/soil.css?v=3">
+<link rel="stylesheet" href="/soil.css?v=4">
 <script defer src="/vendor/leaflet/leaflet.js"></script>
 <script defer src="/radar.js?v=5"></script>
 <link rel="stylesheet" href="/theme-palette.css?v=1">
 <link rel="stylesheet" href="/instruments.css?v=4">
+<link rel="stylesheet" href="/weather-extras.css?v=1">
+<script defer src="/soil-model.js?v=1"></script>
+<script defer src="/soil-profile.js?v=1"></script>
 <link rel="stylesheet" href="/replay.css?v=1">
 </head>
 <body class="current-page">
@@ -1372,43 +1376,134 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outlin
 <span id="dailyEvapVal">--</span>
 </div></div>
 </main>
-<section id="soilProfile" aria-label="Soil profile" class="panel-card section-card layout-soil current-soil">
-<div class="section-header soil-profile-header">
-<h2 class="section-title">Soil profile</h2>
-<span class="soil-profile-badge">EnviroPro · 4 CH</span>
-</div>
-<p class="soil-profile-caption">Temperature &amp; moisture · 0–40 cm</p>
-<div class="soil-profile-plot" role="group" aria-label="Live soil moisture and temperature from the EnviroPro probe at 10, 20, 30 and 40 centimetres">
-<div class="soil-probe-window" aria-hidden="true">
-<img class="soil-probe-image" src="/enviropro-4ch-probe-clean.png" alt=""/>
-</div>
-<div class="soil-readings">
-<div class="soil-reading soil-ground-reading" id="groundTempReading" title="Temperature measured in the shallow soil below the surface">
-<div class="soil-reading-depth">0<span>cm</span></div>
-<div class="soil-reading-value temp"><span class="soil-reading-value-label">Ground temp</span><span class="soil-reading-value-number"><span id="gardenBedTempVal">--</span><span class="unit-suffix">°C</span></span></div>
-</div>
-<div class="soil-reading" id="soilDepth10">
-<div class="soil-reading-depth">10<span>cm</span></div>
-<div class="soil-reading-value temp"><span class="soil-reading-value-label">Temperature</span><span class="soil-reading-value-number"><span id="soilTemp10Val">--</span><span class="unit-suffix">°C</span></span></div>
-<div class="soil-reading-value moisture"><span class="soil-reading-value-label">Moisture</span><span class="soil-reading-value-number"><span id="moisture10Val">--</span><span class="unit-suffix">%</span></span></div>
-</div>
-<div class="soil-reading" id="soilDepth20">
-<div class="soil-reading-depth">20<span>cm</span></div>
-<div class="soil-reading-value temp"><span class="soil-reading-value-label">Temperature</span><span class="soil-reading-value-number"><span id="soilTemp20Val">--</span><span class="unit-suffix">°C</span></span></div>
-<div class="soil-reading-value moisture"><span class="soil-reading-value-label">Moisture</span><span class="soil-reading-value-number"><span id="moisture20Val">--</span><span class="unit-suffix">%</span></span></div>
-</div>
-<div class="soil-reading" id="soilDepth30">
-<div class="soil-reading-depth">30<span>cm</span></div>
-<div class="soil-reading-value temp"><span class="soil-reading-value-label">Temperature</span><span class="soil-reading-value-number"><span id="soilTemp30Val">--</span><span class="unit-suffix">°C</span></span></div>
-<div class="soil-reading-value moisture"><span class="soil-reading-value-label">Moisture</span><span class="soil-reading-value-number"><span id="moisture30Val">--</span><span class="unit-suffix">%</span></span></div>
-</div>
-<div class="soil-reading" id="soilDepth40">
-<div class="soil-reading-depth">40<span>cm</span></div>
-<div class="soil-reading-value temp"><span class="soil-reading-value-label">Temperature</span><span class="soil-reading-value-number"><span id="soilTemp40Val">--</span><span class="unit-suffix">°C</span></span></div>
-<div class="soil-reading-value moisture"><span class="soil-reading-value-label">Moisture</span><span class="soil-reading-value-number"><span id="moisture40Val">--</span><span class="unit-suffix">%</span></span></div>
-</div>
-</div>
-</div>
+<section id="soilProfile" aria-labelledby="soilTitle" class="panel-card section-card layout-soil current-soil">
+  <div class="section-header soil-profile-header">
+    <h2 id="soilTitle" class="section-title"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 18h18M6 22h12M12 18v-6Q3 12 3 5q9 0 9 7m0-2Q12 2 21 2q0 8-9 8Z"/></svg>Soil moisture</h2>
+    <span class="soil-profile-badge">EnviroPro · 0–40 cm</span>
+  </div>
+  <div class="soil-columns">
+    <div class="soil-current">
+      <div class="soil-intro">
+        <div><h3 id="soilHeadline">Moisture by depth</h3><p id="soilContext">Temperature and water content at the probe</p></div>
+        <button type="button" class="soil-return" hidden>Back to now</button>
+      </div>
+      <div class="soil-profile-plot" role="group" aria-label="Probe readings">
+        <img class="soil-cutaway" src="/soil-cutaway.svg?v=1" width="112" height="400" alt="">
+      <div class="soil-reading soil-ground-reading" id="groundTempReading">
+        <div class="soil-reading-depth">0<span>cm</span></div>
+        <div class="soil-reading-value temp">
+          <span class="soil-reading-value-label">Ground temp</span>
+          <span class="soil-reading-value-number"><span id="gardenBedTempVal">--</span><span class="unit-suffix">°C</span></span>
+        </div>
+      </div>
+      <div class="soil-reading" id="soilDepth10">
+        <div class="soil-reading-depth">10<span>cm</span></div>
+        <div class="soil-reading-value moisture">
+          <span class="soil-reading-value-label">Moisture</span>
+          <span class="soil-reading-value-number"><span id="moisture10Val">--</span><span class="unit-suffix">%</span></span>
+          <span class="soil-scale" hidden>
+            <span class="soil-track"><i></i><b></b></span>
+            <span class="soil-scale-key"><span></span><strong></strong><span></span></span>
+          </span>
+        </div>
+        <div class="soil-reading-value temp">
+          <span class="soil-reading-value-label">Temp</span>
+          <span class="soil-reading-value-number"><span id="soilTemp10Val">--</span><span class="unit-suffix">°C</span></span>
+        </div>
+      </div>
+      <div class="soil-reading" id="soilDepth20">
+        <div class="soil-reading-depth">20<span>cm</span></div>
+        <div class="soil-reading-value moisture">
+          <span class="soil-reading-value-label">Moisture</span>
+          <span class="soil-reading-value-number"><span id="moisture20Val">--</span><span class="unit-suffix">%</span></span>
+          <span class="soil-scale" hidden>
+            <span class="soil-track"><i></i><b></b></span>
+            <span class="soil-scale-key"><span></span><strong></strong><span></span></span>
+          </span>
+        </div>
+        <div class="soil-reading-value temp">
+          <span class="soil-reading-value-label">Temp</span>
+          <span class="soil-reading-value-number"><span id="soilTemp20Val">--</span><span class="unit-suffix">°C</span></span>
+        </div>
+      </div>
+      <div class="soil-reading" id="soilDepth30">
+        <div class="soil-reading-depth">30<span>cm</span></div>
+        <div class="soil-reading-value moisture">
+          <span class="soil-reading-value-label">Moisture</span>
+          <span class="soil-reading-value-number"><span id="moisture30Val">--</span><span class="unit-suffix">%</span></span>
+          <span class="soil-scale" hidden>
+            <span class="soil-track"><i></i><b></b></span>
+            <span class="soil-scale-key"><span></span><strong></strong><span></span></span>
+          </span>
+        </div>
+        <div class="soil-reading-value temp">
+          <span class="soil-reading-value-label">Temp</span>
+          <span class="soil-reading-value-number"><span id="soilTemp30Val">--</span><span class="unit-suffix">°C</span></span>
+        </div>
+      </div>
+      <div class="soil-reading" id="soilDepth40">
+        <div class="soil-reading-depth">40<span>cm</span></div>
+        <div class="soil-reading-value moisture">
+          <span class="soil-reading-value-label">Moisture</span>
+          <span class="soil-reading-value-number"><span id="moisture40Val">--</span><span class="unit-suffix">%</span></span>
+          <span class="soil-scale" hidden>
+            <span class="soil-track"><i></i><b></b></span>
+            <span class="soil-scale-key"><span></span><strong></strong><span></span></span>
+          </span>
+        </div>
+        <div class="soil-reading-value temp">
+          <span class="soil-reading-value-label">Temp</span>
+          <span class="soil-reading-value-number"><span id="soilTemp40Val">--</span><span class="unit-suffix">°C</span></span>
+        </div>
+      </div>
+      </div>
+      <div class="soil-guide"><span><i></i>7 days ago</span><span>Change in percentage points</span></div>
+    </div>
+    <div class="soil-archive" hidden>
+      <button id="soilToggle" type="button" aria-expanded="false" aria-controls="soilExplorer">Rain &amp; soil history <span aria-hidden="true">⌄</span></button>
+      <div id="soilExplorer" hidden>
+        <div class="soil-chart-header">
+          <h3>Rain &amp; soil moisture</h3>
+          <div class="soil-period" role="group" aria-label="Time range">
+            <button type="button" data-days="30" aria-pressed="true">30 days</button>
+            <button type="button" data-days="365" aria-pressed="false">12 months</button>
+          </div>
+        </div>
+        <div class="soil-chart">
+          <div class="soil-axis" aria-hidden="true"><span>Rain<small>mm</small></span><span>10 cm</span><span>20 cm</span><span>30 cm</span><span>40 cm</span></div>
+          <div class="soil-timeline">
+            <svg id="soilMap" viewBox="0 0 1000 500" preserveAspectRatio="none" aria-hidden="true"></svg>
+            <span id="soilPeak" aria-hidden="true"></span>
+            <span id="soilCursor" aria-hidden="true"></span>
+            <input type="range" id="soilDay" min="0" max="29" value="29" aria-label="Day ending at 9 am AEST" step="1">
+          </div>
+          <div id="soilTicks" aria-hidden="true"></div>
+        </div>
+        <div class="soil-playback">
+          <button type="button" id="soilPlay">▶ Play</button>
+          <div><strong id="soilDate"></strong><span id="soilRain"></span></div>
+          <button type="button" class="soil-return" hidden>Now</button>
+        </div>
+        <div class="soil-legend"><span>Drier</span><i></i><span>Wetter</span><b></b><span>Gap</span></div>
+      </div>
+    </div>
+  </div>
+  <details id="soilEvents" hidden>
+    <summary>After the rain <span id="soilRecent"></span></summary>
+    <div class="soil-event-controls"><label for="soilEvent">Rainfall to 9 am AEST</label><select id="soilEvent"></select></div>
+    <p id="soilFirst" role="status"></p>
+    <table aria-label="Moisture before rain and 24 hours later">
+      <thead><tr><th>Depth</th><th>Before</th><th>+24 h</th><th>Change</th><th>First rise</th></tr></thead>
+      <tbody id="soilResponses"></tbody>
+    </table>
+    <p>Before and after values are one-hour averages. Timing starts at the end of the first wet 10-minute interval. A rise needs three consecutive readings at least 0.5 percentage points above the previous hour’s high. Other rain, gaps or an existing rise can obscure timing.</p>
+  </details>
+  <details class="soil-help">
+    <summary>How to read the probe</summary>
+    <p>Each percentage is the water content at that sensor. The bar compares it with that depth’s own range over the last 12 months, from the 5th to the 95th percentile. The lowest and highest quarters of the bar are relatively dry and wet. We need 60 daily readings and a range of at least 0.5 percentage points for a rating.</p>
+    <p>The white tick marks the daily mean seven days earlier. Live temperature lines cover 24 hours. Drag across the history to see daily averages and rain totals for the day ending at 9 am AEST. Each coloured band represents one sensor. A rise after rain doesn’t establish how far the water travelled.</p>
+    <p id="soilCoverage"></p>
+  </details>
 </section>
 <section id="forecastSummary" class="panel-card section-card forecast-summary" aria-labelledby="forecastSummaryTitle" aria-busy="true">
   <header class="forecast-summary-header"><h2 id="forecastSummaryTitle" class="section-title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 14h10a4 4 0 0 0 .2-8 5.5 5.5 0 0 0-10.5 1A3.5 3.5 0 0 0 7 14Z"/><path d="m8 17-1 3m6-3-1 3m6-3-1 3"/></svg>Forecast<span>Next 24h</span></h2><a class="forecast-summary-full" href="/forecast.html">Full forecast <span aria-hidden="true">↗</span></a></header>

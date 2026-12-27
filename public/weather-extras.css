@@ -1,0 +1,67 @@
+/* Reserve the complete first row for the observation in compact cards.
+   The history plot is still anchored by the card's flexible body. */
+.current-reading-body.weather-extra {
+  --extra-gold:#ae6c07;
+  --extra-water:#2974aa;
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  grid-template-rows:auto auto;
+  align-content:start;
+  align-items:center;
+  gap:4px 5px;
+  container-type:inline-size;
+}
+html[data-theme="dark"] .weather-extra {
+  --extra-gold:#ffcc76;
+  --extra-water:#86d5ff;
+}
+.weather-extra > .current-reading-value { grid-column:1 / -1; grid-row:1; align-self:start; }
+.current-reading-card .weather-extra > .current-reading-detail {
+  grid-column:1; grid-row:2; min-width:0; margin:0; line-height:1.35;
+  font-variant-numeric:tabular-nums;
+}
+.weather-extra .extra-graphic {
+  grid-column:2; grid-row:2; width:clamp(46px,39cqi,66px);
+  color:var(--muted); line-height:1; align-self:center;
+}
+.extra-graphic svg { display:block; width:100%; height:auto; }
+.extra-graphic text {
+  fill:currentColor; font-size:16px; font-weight:650;
+  letter-spacing:0; font-variant-numeric:tabular-nums;
+}
+.extra-graphic[data-muted] { opacity:.38; }
+#windSockDetail[data-peak]::before {
+  content:""; display:inline-block; width:6px; height:6px;
+  background:var(--extra-gold); transform:rotate(45deg); margin:0 5px 1px 1px;
+}
+#windSockDetail strong, #rainGaugeDetail strong, #evapPanDetail strong {
+  display:inline-block; white-space:nowrap;
+}
+#rainGaugeDetail { gap:2px 7px; }
+#rainGaugeDetail > span:last-child { white-space:normal; }
+#evapPanDetail { display:flex; flex-wrap:wrap; gap:1px 4px; }
+#evapPanDetail span { white-space:nowrap; }
+@container (max-width:165px) {
+  .current-reading-card .weather-extra > .current-reading-detail { font-size:10px; }
+}
+@container (min-width:245px) {
+  .weather-extra > .current-reading-value { grid-column:1; }
+  .weather-extra .extra-graphic { grid-row:1 / 3; width:76px; }
+}
+/* Only two brief passes on a change. No continuous animation or JS frame loop. */
+@media (prefers-reduced-motion:no-preference) {
+  .extra-graphic .rain-drop { animation:extra-rain 1.1s ease-in 2; }
+  .extra-graphic .rain-drop:nth-child(2) { animation-delay:.2s; }
+  .extra-graphic .rain-drop:nth-child(3) { animation-delay:.45s; }
+  .extra-graphic .pan-vapour { animation:extra-rise 1.6s ease-in-out 2; }
+  .extra-graphic .pan-vapour:nth-child(2) { animation-delay:.3s; }
+}
+@keyframes extra-rain {
+  0%,100% { opacity:1; transform:translateY(0); }
+  55% { opacity:.35; transform:translateY(3px); }
+  56% { opacity:.35; transform:translateY(-1px); }
+}
+@keyframes extra-rise {
+  0%,100% { opacity:1; transform:translateY(0); }
+  55% { opacity:.62; transform:translateY(-3px); }
+}

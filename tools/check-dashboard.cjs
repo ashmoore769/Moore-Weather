@@ -153,6 +153,26 @@ const server = http.createServer((req, res) => {
     if (url.pathname === '/api/history') {
       try {
         const request = normalizeRequest(Object.fromEntries(url.searchParams));
+        if (req.headers['x-moore-soil'] === '1') {
+          // A dry baseline, rain at 1 pm three days ago, a later rise at
+          // 10 and 20 cm, and one missing daily reading. Stay on the real
+          // station clock, independent of CI location and daylight saving.
+          const daily = Math.floor((now + HOUR)/(24*HOUR)) * 24 * HOUR - HOUR;
+          const rainEnd = daily - 48 * HOUR, shower = rainEnd - 20 * HOUR;
+          const item = series(request.metric, request.resolution, request.hours, request.end);
+          const depth = Number(request.metric.split('-').at(-1));
+          for (const point of item.points) {
+            if (request.metric === 'rain') {
+              point.value = point.t === (request.resolution === 'daily' ? rainEnd : shower) ? 12.4 : 0;
+            } else if (request.resolution === '10m') {
+              point.value = 20 + (depth <= 20 && point.t >= shower + depth / 10 * HOUR ? 2 : 0);
+            } else if (request.metric.startsWith('soil-moisture')) {
+              const age = (daily-point.t)/(24*HOUR);
+              point.value = depth === 30 && age === 29 ? null : 22 + 4 * Math.sin(age / 6 + depth / 10);
+            } else point.value = 21.8;
+          }
+          return res.end(JSON.stringify({series:[item]}));
+        }
         requests.push(request);
         const metric = catalog.find(m => m.id === request.metric);
         const window = chart.navigationWindow(request.end - request.hours * HOUR, request.end, [request.resolution], now, request.resolution, metric);
@@ -502,6 +522,15 @@ async function instrumentLayout(page) {
       const change = scale.querySelector('.temperature-change');
       if (change.textContent.trim() && change.getClientRects().length) check(change, card, id + ' change');
     }
+    for (const id of ['windSock','rainGauge','evapPan']) {
+      const graphic=document.getElementById(id), card=graphic.closest('.current-reading-card');
+      const bounds=check(graphic.querySelector('svg'),card,id);
+      const number=document.createRange();
+      number.selectNodeContents(card.querySelector('.current-reading-value'));
+      for(const r of number.getClientRects()){
+        if (r.right>bounds.left+1 && r.left<bounds.right-1 && r.bottom>bounds.top+1 && r.top<bounds.bottom-1) errors.push(id+' overlaps its reading');
+      }
+    }
     const compass = document.getElementById('windCompass');
     const dial = check(compass, compass.closest('.current-reading-card'), 'Wind compass');
     for (const id of ['windDirDegVal', 'windDirDegValUnit']) {
@@ -605,7 +634,7 @@ async function visualWindows(page) {
       radarPanel:rect('.layout-radar'),
       radarControls:rect('.radar-controls'),
       soil:rect('#soilProfile'),
-      primary:rect('.layout-primary'), sharedSoil:innerWidth<1200,
+      primary:rect('.layout-primary'),
       stretched:innerWidth>=900 && document.body.classList.contains('layout-landscape')
     };
   });
@@ -614,7 +643,7 @@ async function visualWindows(page) {
   assert.ok(Math.abs(camera.width/camera.height-4/3)<.01);
   if(stretched) {
     assert.ok(radar.height>=camera.height+20, 'Desktop radar should use surplus height while SkyCam stays 4:3: '+JSON.stringify(boxes));
-    const neighbour=boxes.sharedSoil ? boxes.primary : soil;
+    const neighbour=boxes.primary;
     assert.ok(Math.abs(radarPanel.bottom-neighbour.bottom)<=3,
       'Landscape radar controls should finish level with the adjacent column: '+JSON.stringify(boxes));
     assert.ok(radarControls.y>=radar.bottom-1,
@@ -636,6 +665,52 @@ async function visualWindows(page) {
   });
   await page.waitForTimeout(60); await cameraLabels(page);
 }
+async function soilInteractions(page,engine,width) {
+  const card = page.locator('#soilProfile');
+  await card.scrollIntoViewIfNeeded();
+  await page.waitForFunction(() => document.querySelectorAll('#soilProfile .moisture[data-rated]').length === 4);
+  assert.equal(await card.locator('.temp .history-spark:visible').count(),5);
+  assert.equal(await card.locator('.soil-scale:visible').count(),4);
+  assert.equal(await card.locator('.soil-cutaway').evaluate(n => n.complete && n.naturalWidth > 0),true);
+  const toggle=page.locator('#soilToggle');
+  if (width <= 393) assert.equal(await toggle.isVisible(),true);
+  if (width === 1440) assert.equal(await toggle.isVisible(),false);
+  const compact = await toggle.isVisible();
+  if (compact) await toggle.click();
+  const slider = page.locator('#soilDay');
+  assert.equal(await slider.getAttribute('max'),'29');
+  await slider.press('Home');
+  assert.equal(await page.locator('#moisture30ValMean').textContent(),'—','Replay does not invent a missing reading');
+  assert.equal(await page.locator('#gardenBedTempValMean').textContent(),'21.8°C');
+  assert.equal(await page.locator('#soilProfile .history-spark:visible').count(),0,'Live trends stay out of daily replay');
+  const replay = await page.locator('#moisture10ValMean').textContent();
+  await page.evaluate(csv=>updateWeatherData(csv),currentRecord({24:43.7}));
+  assert.equal(await page.locator('#moisture10ValMean').textContent(),replay);
+  assert.equal(await page.locator('#moisture10Val').textContent(),'43.7');
+  await slider.press('ArrowRight');
+  assert.equal(await slider.inputValue(),'1');
+  await page.locator('#soilPlay').click();
+  await page.waitForFunction(()=>Number(document.querySelector('#soilDay').value)>1);
+  await page.locator('#soilPlay').click();
+  await page.locator('.soil-period [data-days="365"]').click();
+  assert.ok(Number(await slider.getAttribute('max'))>=364);
+  await slider.click({position:{x:10,y:24}});
+  assert.ok(Number(await slider.inputValue())<40,'Clicking the chart selects a day');
+  await page.locator('.soil-playback .soil-return').click();
+  assert.equal(await page.locator('#moisture10Val').isVisible(),true);
+  assert.equal(await page.locator('#moisture10Val').textContent(),'43.7');
+  await page.evaluate(csv=>updateWeatherData(csv),currentRecord());
+  await page.locator('.soil-period [data-days="30"]').click();
+  await page.locator('#soilEvents summary').click();
+  await page.waitForFunction(()=>document.querySelectorAll('#soilResponses tr').length===4);
+  assert.equal(await page.locator('#soilResponses td[data-rise]').count(),2);
+  assert.match(await page.locator('#soilResponses tr').first().textContent(),/1 h/);
+  assert.match(await page.locator('#soilResponses tr').last().textContent(),/No clear rise/);
+  assert.equal(await card.evaluate(n => n.scrollWidth <= n.clientWidth + 1),true,'Soil playback and event table fit at '+width);
+  await reviewScreenshot(page,engine,width,'soil-expanded','#soilProfile');
+  await page.locator('#soilEvents summary').click();
+  if (compact) await toggle.click();
+}
 async function soilProfileLayout(page) {
   const geometry = await page.evaluate(() => {
     const rect = node => { const r=node.getBoundingClientRect(); return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:r.width}; };
@@ -644,19 +719,19 @@ async function soilProfileLayout(page) {
       nested:document.querySelector('#weatherData').contains(soil),
       count:document.querySelectorAll('#soilProfile').length,
       soil:rect(soil), weather:rect(document.querySelector('#weatherData')),
-      primary:rect(document.querySelector('.layout-primary')), radar:rect(document.querySelector('.layout-radar')), sharedSoil:innerWidth<1200,
+      primary:rect(document.querySelector('.layout-primary')), radar:rect(document.querySelector('.layout-radar')),
       forecast:rect(document.querySelector('#forecastSummary')),
       rows:[...soil.querySelectorAll('.soil-reading')].map(row => ({box:rect(row),
         metrics:[...row.querySelectorAll('.soil-reading-value')].map(metric => ({box:rect(metric),
-          contents:[...metric.querySelectorAll('.soil-reading-value-label,.soil-reading-value-number,.history-spark')].map(rect)}))})) };
+          contents:[...metric.querySelectorAll('.soil-reading-value-label,.soil-reading-value-number,.history-spark,.soil-scale,.soil-mean')].filter(n=>n.getClientRects().length).map(rect)}))})) };
   });
   const {soil,weather,primary,forecast,rows}=geometry;
   assert.equal(geometry.count,1,'One soil card serves every layout');
   if(geometry.landscape) {
     assert.equal(geometry.nested,true,'Desktop soil sits within the current readings section');
-    const edge=geometry.sharedSoil ? geometry.radar.right : primary.right;
+    const edge=geometry.radar.right;
     assert.ok(Math.abs(soil.x-primary.x)<1 && Math.abs(soil.right-edge)<1,'Soil aligns with the dashboard grid');
-    if (geometry.sharedSoil) assert.ok(Math.abs(soil.y-geometry.radar.bottom-20)<2,'No empty space below tablet radar');
+    assert.ok(Math.abs(soil.y-geometry.radar.bottom-20)<2,'No empty space below landscape radar');
     assert.ok(Math.abs(soil.y-primary.bottom-20)<1,'Desktop soil follows the readings with the normal grid gap');
     assert.ok(soil.bottom<=weather.bottom,'Desktop soil stays inside the current readings section');
     assert.ok(forecast.y>=weather.bottom+12 && forecast.y<=weather.bottom+40,'Forecast follows the main section without a vacated soil-card gap');
@@ -962,6 +1037,7 @@ async function failurePaths(page, browserName) {
               if (width === 393) await failurePaths(page, engine.name());
               await visualWindows(page);
               await cameraControlLayout(page,engine,width);
+              await soilInteractions(page,engine,width);
               await soilProfileLayout(page);
               if(width===1440) {
                 await page.evaluate(()=>{

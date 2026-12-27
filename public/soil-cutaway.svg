@@ -1,0 +1,155 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="112" height="400" viewBox="0 0 112 400" preserveAspectRatio="none">
+  <defs>
+    <clipPath id="cut"><path d="M0 40H112V389Q112 400 101 400H11Q0 400 0 389Z"/></clipPath>
+    <linearGradient id="earth" x2="0" y2="1">
+      <stop stop-color="#4c3427"/><stop offset=".2" stop-color="#754932"/>
+      <stop offset=".62" stop-color="#98603e"/><stop offset="1" stop-color="#b47d56"/>
+    </linearGradient>
+    <linearGradient id="depth" x2="0" y2="1">
+      <stop stop-color="#271816" stop-opacity=".73"/><stop offset=".06" stop-color="#33241a" stop-opacity="0"/>
+      <stop offset=".84" stop-color="#71401d" stop-opacity="0"/><stop offset="1" stop-color="#6c4028" stop-opacity=".26"/>
+    </linearGradient>
+    <linearGradient id="root" x2="0" gradientUnits="userSpaceOnUse" y1="40" y2="211">
+      <stop stop-color="#e9c893" stop-opacity=".76"/>
+      <stop offset=".58" stop-color="#f6d89f" stop-opacity=".5"/>
+      <stop offset="1" stop-color="#f6d89f" stop-opacity=".12"/>
+    </linearGradient>
+    <linearGradient id="grass" x2="0" y2="1">
+      <stop stop-color="#91bd60"/><stop offset=".58" stop-color="#558e49"/><stop offset="1" stop-color="#395f3d"/>
+    </linearGradient>
+    <linearGradient id="shaft">
+      <stop stop-color="#073e34"/><stop offset=".08" stop-color="#09644c"/>
+      <stop offset=".26" stop-color="#19947a"/><stop offset=".43" stop-color="#128269"/>
+      <stop offset=".75" stop-color="#095846"/><stop offset=".93" stop-color="#064037"/>
+      <stop offset="1" stop-color="#0a7962"/>
+    </linearGradient>
+    <linearGradient id="cap">
+      <stop stop-color="#607d80"/><stop offset=".23" stop-color="#c3d9d3"/>
+      <stop offset=".54" stop-color="#94aeb0"/><stop offset="1" stop-color="#466769"/>
+    </linearGradient>
+    <linearGradient id="plug" x2="0" y2="1">
+      <stop stop-color="#182328"/><stop offset=".2" stop-color="#566068"/>
+      <stop offset=".47" stop-color="#333e43"/><stop offset="1" stop-color="#0c141a"/>
+    </linearGradient>
+    <pattern id="crumbs" patternUnits="userSpaceOnUse" width="53" height="69" patternTransform="rotate(-13)">
+      <path d="M3 12l.1 0m15-10h.1m17 3h.1M28 13h.1M49 15h.1M6 20h.1M18 21h.1M40 24h.1M23 33h.1M4 41h.1M8 47h.1M42 42h.1M32 47h.1M26 51h.1M12 55h.1M37 58h.1M49 65h.1M15 66h.1" stroke="#fff2bd" stroke-opacity=".44" stroke-width="1.3" stroke-linecap="round"/>
+      <path d="M8 6h.7M13 18h.1M32 6h.1M48 2h.4M22 16h.1M35 17h.5M43 14h.6M50 27h.1M29 24h.5M11 29h.1M17 34h.1M38 39h.4M47 45h.1M14 42h.7M19 52h.1M6 60h.1M31 61h.1M42 64h.1" stroke="#301a14" stroke-opacity=".48" stroke-width="1.6" stroke-linecap="round"/>
+      <path d="M5 32l2-1 1 2-3 1ZM24 8l1.5-2 2 3ZM21 47l4-2-1 2ZM40 49l2 3-4-1ZM48 36h3l-1 2ZM16 57l3 .5v2h-2Z" fill="#f4c38a" opacity=".4"/>
+      <path d="M8 14q3-2 5 0l-1 1-4 1ZM28 31l2-2 3 1v2l-3 1ZM42 19q3-1 4 2l-3 1ZM34 54l1-2 1 1ZM4 53l4-2 1 2-4 1ZM22 64l1-2 3 1-2 2Z" fill="#41261b" opacity=".45"/>
+    </pattern>
+    <g id="stone">
+      <path d="M-4 1Q-5-1-2-2L1-3Q4-3 5 1Q4 3 1 3L-2 2Z" fill="#3b2015" opacity=".5"/>
+      <path d="M-4 0Q-3-2 .5-2.6Q3-2.7 4-.5L1 1-2 1Z" fill="#e6bc8a" opacity=".45"/>
+    </g>
+    <g id="tuft">
+      <path d="M-1 1Q-2-7-9-14Q-4-12-1-7Q-4-17-3-23Q0-13 1-6Q1-18 8-22Q4-16 4-8Q6-12 10-12Q6-9 4 1Z" fill="url(#grass)"/>
+      <path d="M0 1Q-4-7-6-8Q-1-7 1-4Q2-14 1-18Q5-11 3 0Z" fill="#99c864"/>
+      <path d="M3 1Q4-10 9-14L5-2L11-7L5 1Z" fill="#b6ce72"/>
+      <path d="M-3 1L-7-11Q-3-9 0 0Q-3-2-9-3Z" fill="#729e4e"/>
+    </g>
+    <!-- Keep the rings close to circular as the chart column flexes. -->
+    <style>
+      @media (max-aspect-ratio: 9/40) { .rings { transform:scale(1.31,.94); } }
+      @media (max-aspect-ratio: 9/50) { .rings { transform:scale(1.54,.84); } }
+      @media (min-aspect-ratio: 8/25) { .rings { transform:scale(.83,1); } }
+      @media (min-aspect-ratio: 3/8) { .rings { transform:scale(.73,1); } }
+    </style>
+    <g id="pickup"><g class="rings">
+      <circle r="7.7" fill="#032b31" stroke="#041e24" stroke-opacity=".65"/>
+      <circle r="5.75" stroke="#89eef0" stroke-width="2" fill="#12353e"/>
+      <circle r="2.1" fill="#c5fbff"/>
+    </g></g>
+  </defs>
+
+  <!-- Ground level is 40. Each sensor interval is 80 units. -->
+  <g clip-path="url(#cut)">
+    <rect y="40" width="112" height="360" fill="url(#earth)"/>
+    <path d="M0 40H112V81L105 80Q96 82 90 78T71 76Q58 72 48 76L32 82L20 80L9 84L0 82Z" fill="#483226" opacity=".78"/>
+    <path d="M0 83L15 86L32 82Q51 74 72 78T112 84V135L98 132L87 126Q83 124 74 128T47 135L32 138L25 135L13 137L0 135Z" fill="#82523b" opacity=".62"/>
+    <path d="M0 138L19 139L26 137L35 140L49 137L69 131Q82 126 89 129L112 139V163Q93 149 79 155L63 158L45 165L29 163L12 169L0 168Z" fill="#673822" opacity=".45"/>
+    <path d="M0 155L17 157L34 151L59 153Q68 149 89 151L112 156V229L87 222L74 224L60 221L43 216L25 214L8 217L0 221Z" fill="#8b5137"/>
+    <path d="M0 225L11 218L24 217L41 219Q66 228 78 226T112 232V295L93 300L80 298Q47 294 32 302L19 301L0 308Z" fill="#a16b47"/>
+    <path d="M0 286L12 292L29 289Q45 282 66 289L86 294L99 293L112 287V322L101 327L92 325L71 329L61 324L42 322L20 323L0 319Z" fill="#874c32" opacity=".5"/>
+    <path d="M0 321L15 326L36 325L57 326L82 332L104 328L112 329V400H0Z" fill="#bc835a"/>
+    <path d="M0 377L19 371L35 374Q56 377 69 373T102 370L112 375V400H0Z" fill="#e5b47c" opacity=".23"/>
+    <rect y="40" width="112" height="360" fill="url(#crumbs)"/>
+    <g opacity=".75">
+      <use xlink:href="#stone" transform="translate(28 77) rotate(35) scale(.73)"/>
+      <use xlink:href="#stone" transform="translate(92 99) rotate(-19) scale(.68)"/>
+      <use xlink:href="#stone" transform="translate(8 113) rotate(-25)"/>
+      <use xlink:href="#stone" transform="translate(104 141) rotate(22)"/>
+      <use xlink:href="#stone" transform="translate(33 146) rotate(-14) scale(1.1)"/>
+      <use xlink:href="#stone" transform="translate(78 166) rotate(-30) scale(.79)"/>
+      <use xlink:href="#stone" transform="translate(22 186) rotate(10) scale(.8)"/>
+      <use xlink:href="#stone" transform="translate(99 190) rotate(15) scale(1.15)"/>
+      <use xlink:href="#stone" transform="translate(39 209) rotate(-33)"/>
+      <use xlink:href="#stone" transform="translate(10 224) rotate(-30) scale(1.18 .95)"/>
+      <use xlink:href="#stone" transform="translate(88 228) rotate(28) scale(1.27)"/>
+      <use xlink:href="#stone" transform="translate(80 234) rotate(-20) scale(.63)"/>
+      <use xlink:href="#stone" transform="translate(106 260) rotate(-20) scale(1.04)"/>
+      <use xlink:href="#stone" transform="translate(27 256) rotate(15) scale(1.35 1.22)"/>
+      <use xlink:href="#stone" transform="translate(18 266) rotate(-7) scale(.91)"/>
+      <use xlink:href="#stone" transform="translate(5 286) rotate(-21) scale(.68)"/>
+      <use xlink:href="#stone" transform="translate(83 289) rotate(-29) scale(1.2 .82)"/>
+      <use xlink:href="#stone" transform="translate(30 309) rotate(-25) scale(.93)"/>
+      <use xlink:href="#stone" transform="translate(102 313) rotate(4) scale(1.51)"/>
+      <use xlink:href="#stone" transform="translate(7 337) rotate(-17) scale(1.34 1)"/>
+      <use xlink:href="#stone" transform="translate(83 342) rotate(14) scale(1.45)"/>
+      <use xlink:href="#stone" transform="translate(32 355) rotate(36)"/>
+      <use xlink:href="#stone" transform="translate(22 372) rotate(-24) scale(1.65 1.2)"/>
+      <use xlink:href="#stone" transform="translate(8 378) rotate(30) scale(.7)"/>
+      <use xlink:href="#stone" transform="translate(91 387) rotate(-18) scale(1.32)"/>
+    </g>
+    <rect y="40" width="112" height="360" fill="url(#depth)"/>
+    <g fill="none" stroke="url(#root)" stroke-linecap="round" stroke-linejoin="round">
+      <path stroke-width="1.25" d="M6 40Q12 48 7 54T9 68L7 80L0 90M22 40Q14 49 21 56L26 64Q27 71 22 80L25 89L19 104L22 114L17 132M36 40L33 53L37 61L33 77L39 85L42 101M74 40L79 54L76 64L79 76L74 89L75 105M89 40Q83 51 90 58T91 76L87 82L90 92L84 110L86 127M108 40L100 53Q106 62 101 68L105 79L105 90L110 99"/>
+      <path stroke-width=".87" d="M15 40L16 52L11 57L16 66L14 79L8 93L12 101L7 110M10 50L3 57L0 73M8 78L12 84L11 89M29 40L26 53L32 60L33 73M19 51L24 55L30 71L27 81M24 63Q17 68 21 74L16 85M22 78L17 89L17 97L13 103M37 60L28 73L32 84L30 97L35 106L34 121L28 132L29 143L18 157L19 169L13 189L16 201M25 90Q30 98 27 110T29 127M20 113L12 126L8 147L2 153M17 132L21 145L17 159M43 40L40 52L44 64L40 74L42 79M68 43L73 55L70 73L75 84M81 41L85 56L81 69L84 83L80 90L83 102M76 66L69 82L70 94L66 102M75 101L78 115L74 126L78 143L73 158M89 58L97 65L98 78L93 92L98 107L94 117M88 78L78 87L76 96M87 102L93 116L90 135L94 148L89 162L93 184L100 193L99 206M86 127L82 143L85 153L79 167L80 186M108 47L109 60L104 69L111 86M97 40L94 51L98 66M105 77L99 84L103 99L99 105L103 114"/>
+      <path stroke-width=".62" d="M1 40L5 51L1 61M4 71L10 84M20 54L18 62L13 68M30 72L26 84L31 89M22 93L9 109M30 96L26 101M33 76L41 94M19 120L23 127L21 139M12 125L12 137M30 133L24 140M19 167L12 172M28 142L34 154L33 172M68 56L73 66M89 44L85 55L84 61M85 76L82 81L83 92M73 91L70 109L74 117M90 97L98 113L98 121M90 130L100 139L101 150M81 146L77 151L74 168M90 157L85 169L87 179M103 62L112 72M101 90L96 98M104 113L101 121L108 138"/>
+    </g>
+    <path d="M0 40H112V44L104 43L100 46L90 44L85 46L78 44L67 45L58 43L50 44L44 46L37 45L29 46L18 43L12 46L6 44L0 46Z" fill="#655633" opacity=".82"/>
+    <rect x="44" y="40" width="28" height="347" rx="5" fill="#301d16" opacity=".29"/>
+    <rect x="46" y="40" width="24" height="346" rx="4" fill="#251911" opacity=".4"/>
+  </g>
+
+  <!-- Above-ground lead, turf and probe cap. -->
+  <path d="M65 25H76C94 25 87 8 112 8" fill="none" stroke="#111c24" stroke-width="4.8"/>
+  <path d="M65 24H76C94 24 87 7 112 7" fill="none" stroke="#566168" stroke-width="1.2"/>
+  <rect x="65" y="21.2" width="13" height="7.6" rx="1.8" fill="url(#plug)"/>
+  <rect x="65" y="19.5" width="4.6" height="11" rx="2" fill="#0a3e33"/>
+  <g>
+    <use xlink:href="#tuft" transform="translate(3 41) scale(-.9 .89)"/>
+    <use xlink:href="#tuft" transform="translate(14 41) scale(1 1.34)"/>
+    <use xlink:href="#tuft" transform="translate(27 41) scale(.94 .92)"/>
+    <use xlink:href="#tuft" transform="translate(38 41) scale(-1.1 1.22)"/>
+    <use xlink:href="#tuft" transform="translate(48 41) scale(.9 .79)"/>
+    <use xlink:href="#tuft" transform="translate(69 41) scale(1 .51)"/>
+    <use xlink:href="#tuft" transform="translate(80 41) scale(-1 .72)"/>
+    <use xlink:href="#tuft" transform="translate(91 41) scale(-.9 .86)"/>
+    <use xlink:href="#tuft" transform="translate(104 41) scale(1 1.18)"/>
+    <use xlink:href="#tuft" transform="translate(111 41) scale(.8 .73)"/>
+    <use xlink:href="#tuft" transform="translate(7 42) scale(1 .59)"/>
+    <use xlink:href="#tuft" transform="translate(21 42) scale(-1 .67)"/>
+    <use xlink:href="#tuft" transform="translate(31 42) scale(-1 .45)"/>
+    <use xlink:href="#tuft" transform="translate(42 42) scale(1 .64)"/>
+    <use xlink:href="#tuft" transform="translate(74 42) scale(1 .51)"/>
+    <use xlink:href="#tuft" transform="translate(87 42) scale(1 .6)"/>
+    <use xlink:href="#tuft" transform="translate(97 42) scale(-1 .66)"/>
+    <use xlink:href="#tuft" transform="translate(109 42) scale(-1 .54)"/>
+  </g>
+  <path d="M45 10H67V381Q67 385 56 385T45 381Z" fill="#182a2a"/>
+  <path d="M45 10H67V378C67 383.2 45 383.2 45 378Z" fill="url(#shaft)"/>
+  <path d="M45 10Q56 14.5 67 10V13Q56 18 45 13Z" fill="#074136"/>
+  <path d="M45 7.5H67V11C67 15 45 15 45 11Z" fill="url(#cap)"/>
+  <ellipse cx="56" cy="7.5" rx="11" ry="3.2" fill="#e2f0ec" stroke="#809d9d" stroke-width=".65"/>
+  <ellipse cx="56" cy="7.1" rx="5.5" ry="1.1" fill="#30929a"/>
+  <path d="M49 13V378" stroke="#7ed9bd" stroke-width=".8" opacity=".23"/>
+
+  <!-- Fine contrast underlay keeps connector lines visible over every horizon. -->
+  <path d="M56 120H112M56 200H112M56 280H112M56 360H112" stroke="#422e24" stroke-width="2.5" opacity=".4"/>
+  <path d="M56 120H112M56 200H112M56 280H112M56 360H112" stroke="#f1f9ed" stroke-width="1.3" opacity=".91"/>
+  <use xlink:href="#pickup" x="56" y="120"/>
+  <use xlink:href="#pickup" x="56" y="200"/>
+  <use xlink:href="#pickup" x="56" y="280"/>
+  <use xlink:href="#pickup" x="56" y="360"/>
+</svg>
