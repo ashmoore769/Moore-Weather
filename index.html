@@ -1490,13 +1490,15 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outlin
   </div>
   <details id="soilEvents" hidden>
     <summary>After the rain <span id="soilRecent"></span></summary>
+    <div class="soil-comparison">
     <div class="soil-event-controls"><label for="soilEvent">Rainfall to 9 am AEST</label><select id="soilEvent"></select></div>
     <p id="soilFirst" role="status"></p>
     <table aria-label="Moisture before rain and 24 hours later">
       <thead><tr><th>Depth</th><th>Before</th><th>+24 h</th><th>Change</th><th>First rise</th></tr></thead>
       <tbody id="soilResponses"></tbody>
     </table>
-    <p>Before and after values are one-hour averages. Timing starts at the end of the first wet 10-minute interval. A rise needs three consecutive readings at least 0.5 percentage points above the previous hour’s high. Other rain, gaps or an existing rise can obscure timing.</p>
+    <p>Readings are one-hour averages. Timing starts at the end of the first wet interval. A rise needs three consecutive 10-minute readings at least 0.5 percentage points above the previous hour’s high. Further rain, gaps or an existing rise can obscure timing.</p>
+    </div>
   </details>
   <details class="soil-help">
     <summary>How to read the probe</summary>

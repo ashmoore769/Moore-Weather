@@ -16,10 +16,6 @@ async function reviewScreenshot(page, engine, width, view, selector) {
   if (!screenshotWidths.has(width) && !(width === 320 && view === 'current-readings-long')) return;
   fs.mkdirSync(screenshotRoot, {recursive:true});
   const file = path.join(screenshotRoot, `${engine.name()}-${screenshotWidths.get(width) || '320'}-${view}.png`);
-  if (selector && engine.name()==='chromium' && (view==='soil-expanded' || (view==='current-readings' && width===393))) {
-    const preview = await page.locator(selector).screenshot({type:'jpeg',quality:79,animations:'disabled'});
-    for (const part of preview.toString('base64').match(/.{1,3000}/g)) console.log('PREVIEW '+width+' '+view+' '+part);
-  }
   if (selector) await page.locator(selector).screenshot({path:file,animations:'disabled'});
   else {
     await page.evaluate(() => scrollTo(0, 0));
@@ -159,7 +155,10 @@ const server = http.createServer((req, res) => {
         const request = normalizeRequest(Object.fromEntries(url.searchParams));
         const soilQuery = request.resolution === 'daily' && [8760,8784].includes(request.hours) &&
           /^(?:ground|rain|soil-(?:temp|moisture)-(?:10|20|30|40))$/.test(request.metric);
-        if (req.headers['x-moore-soil'] === '1' || soilQuery) {
+        const rainComparison = request.resolution === '10m' && (
+          (request.metric === 'rain' && request.hours === 49) ||
+          (request.metric.startsWith('soil-moisture-') && request.hours === 26));
+        if (soilQuery || rainComparison) {
           // A dry baseline, rain at 1 pm three days ago, a later rise at
           // 10 and 20 cm, and one missing daily reading. Stay on the real
           // station clock, independent of CI location and daylight saving.
@@ -644,7 +643,7 @@ async function visualWindows(page) {
       stretched:innerWidth>=900 && document.body.classList.contains('layout-landscape')
     };
   });
-  const {camera,radar,radarPanel,radarControls,soil,stretched}=boxes;
+  const {camera,radar,radarPanel,radarControls,stretched}=boxes;
   assert.ok(Math.abs(camera.width-radar.width)<2, 'SkyCam and radar keep matching widths: '+JSON.stringify(boxes));
   assert.ok(Math.abs(camera.width/camera.height-4/3)<.01);
   if(stretched) {

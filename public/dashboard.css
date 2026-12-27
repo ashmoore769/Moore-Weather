@@ -308,7 +308,11 @@ body.current-page.layout-landscape .layout-radar { flex:none; }
   body.current-page.layout-landscape .layout-primary { align-self:stretch; display:flex; flex-direction:column; }
   body.current-page.layout-landscape .primary-meta { flex:1 0 auto; }
   body.current-page.layout-landscape .current-visuals { contain:none; container-type:inline-size; }
-  body.current-page.layout-landscape .layout-radar .radar-map-stage { min-height:calc(75cqi + 24px); }
+  /* Keep the minimum map height independent of its width. WebKit can
+     otherwise grow the width past the camera to satisfy a 4:3 ratio. */
+  body.current-page.layout-landscape .layout-radar .radar-map-stage {
+    width:100%; max-width:100%; min-width:0; aspect-ratio:auto; min-height:calc(75cqi + 24px);
+  }
 }
 /* Grow the radar viewport to the bottom of the neighbouring column.
    SkyCam retains its 4:3 framing in both landscape arrangements. */

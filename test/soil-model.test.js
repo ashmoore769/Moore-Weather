@@ -136,7 +136,8 @@ function mockArchive(feeds) {
   const state = { calls: [], outstanding: 0, peak: 0 };
   state.fetch = async (path, options) => {
     assert.match(path, /^\/api\/history\?/);
-    assert.equal(options.headers['X-Moore-Soil'], '1');
+    assert.equal(options.credentials, 'same-origin');
+    assert.equal(options.headers.Accept, 'application/json');
     const request = normalizeRequest(Object.fromEntries(new URLSearchParams(path.split('?')[1])), false, now);
     state.calls.push(request);
     state.peak = Math.max(state.peak, ++state.outstanding);

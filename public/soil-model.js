@@ -146,7 +146,7 @@
         const params = new URLSearchParams({ metric, resolution, hours: String(hours), end: new Date(end).toISOString() });
         try {
           const response = await fetch('/api/history?' + params, { signal: combined, credentials: 'same-origin', cache: 'no-store',
-            headers: { Accept: 'application/json', 'X-Moore-Soil': '1' } });
+            headers: { Accept: 'application/json' } });
           if (!response.ok) throw Object.assign(new Error('Soil history unavailable'), { status: response.status });
           const item = (await response.json()).series?.[0];
           if (item?.metric?.id !== metric || item.resolution !== resolution || !Array.isArray(item.points)) throw new Error('Unexpected history data');
