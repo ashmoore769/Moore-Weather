@@ -148,7 +148,9 @@ const server = http.createServer((req, res) => {
     if (url.pathname === '/api/water') return res.end(JSON.stringify(water()));
     if (url.pathname === '/api/trends') {
       const daily = url.searchParams.get('view') === 'daily';
-      return res.end(JSON.stringify({ catalog, series: catalog.filter(m => !m.water).map(m => series(m.id, daily ? 'daily' : '10m', daily ? 720 : 24)) }));
+      const thermal = daily ? undefined : Array.from({ length:144 }, (_, i) =>
+        i === 88 ? null : Math.round((260 - 165 * Math.exp(-((i-71)**2)/490) + 9 * Math.cos(i/4))*10)/10);
+      return res.end(JSON.stringify({ catalog, thermal, series: catalog.filter(m => !m.water).map(m => series(m.id, daily ? 'daily' : '10m', daily ? 720 : 24)) }));
     }
     if (url.pathname === '/api/history') {
       try {
@@ -506,6 +508,7 @@ async function assertCurrentReadingsLayout(page, state) {
 async function instrumentLayout(page) {
   await page.locator('#twlCard').waitFor({ state: 'visible' });
   assert.equal((await page.locator('#twlValue').textContent()).trim(), '182.5');
+  await page.locator('#twlHistory path').waitFor({state:'attached'});
   assert.equal(await page.locator('#windCompass #windNeedle').count(), 1);
   const issues = await page.evaluate(() => {
     const errors = [];
@@ -527,7 +530,7 @@ async function instrumentLayout(page) {
       const change = scale.querySelector('.temperature-change');
       if (change.textContent.trim() && change.getClientRects().length) check(change, card, id + ' change');
     }
-    for (const id of ['windSock','rainGauge','evapPan']) {
+    for (const id of ['anemometer','rainGauge','evapPan']) {
       const graphic=document.getElementById(id), card=graphic.closest('.current-reading-card');
       const bounds=check(graphic.querySelector('svg'),card,id);
       const number=document.createRange();
@@ -546,11 +549,48 @@ async function instrumentLayout(page) {
             r.bottom > dial.top + 1 && r.top < dial.bottom - 1) errors.push('Wind compass overlaps ' + id);
       }
     }
-    check(document.getElementById('twlCard'), document.querySelector('.layout-primary'), 'TWL card');
+    const twl = document.getElementById('twlCard');
+    check(twl, document.querySelector('.layout-primary'), 'TWL card');
+    const marker = document.getElementById('twlMarker');
+    if (Number(marker.getAttribute('cx')) <= 74) errors.push('182.5 W/m² should be right of centre');
+    const axis = [...twl.querySelectorAll('.thermal-gauge text')];
+    if (axis[0].textContent !== '400+' || axis[1].textContent !== '0' ||
+        axis[0].getBoundingClientRect().x >= axis[1].getBoundingClientRect().x) errors.push('TWL scale direction');
+    const plot = document.getElementById('twlHistory');
+    check(plot,twl,'TWL history');
+    check(document.getElementById('twlDirection'),twl,'Heat stress key');
+    const ticks = [...plot.querySelectorAll('.preview-tick')].sort((a,b)=>Number(a.textContent)-Number(b.textContent));
+    if (ticks.length !== 2 || ticks[0].getBoundingClientRect().y >= ticks[1].getBoundingClientRect().y) errors.push('TWL axis should put lower values above higher ones');
+    const line = plot.querySelector('path');
+    if (!line || line.getAttribute('d').split('M').length !== 3) errors.push('TWL trace must preserve missing observations');
     if (document.documentElement.scrollWidth > innerWidth + 1) errors.push('Page overflows horizontally');
     return errors;
   });
   assert.deepEqual(issues, [], 'Current instruments at ' + page.viewportSize().width + 'px');
+}
+async function anemometerMotion(page) {
+  const rotor = page.locator('#anemometer .anemometer-arms path').first();
+  const arm = () => rotor.getAttribute('d');
+  await page.locator('#anemometer').scrollIntoViewIfNeeded();
+  assert.equal(await page.locator('#anemometer .anemometer-cup').count(),3);
+  const initial = await arm();
+  await page.waitForFunction(before => document.querySelector('#anemometer .anemometer-arms path').getAttribute('d') !== before,initial);
+  await page.evaluate(csv => updateWeatherData(csv),currentRecord({0:0,12:24}));
+  const calm = await arm();
+  await page.waitForTimeout(130);
+  assert.equal(await arm(),calm,'A gust alone must not drive the rotor');
+  assert.equal(await page.locator('#anemometer .gust-marker').count(),1);
+  try {
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await page.evaluate(csv => updateWeatherData(csv),currentRecord());
+    const reduced = await arm();
+    await page.waitForTimeout(130);
+    assert.equal(await arm(),reduced,'Reduced motion keeps the three cups still');
+    assert.equal(await page.locator('#anemometer .wind-amount').getAttribute('width'),'38.4');
+  } finally {
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await page.evaluate(csv => updateWeatherData(csv),currentRecord());
+  }
 }
 async function replayLayout(page) {
   await page.locator('#replayCursor').waitFor({ state: 'attached' });
@@ -990,6 +1030,7 @@ async function failurePaths(page, browserName) {
                 } finally { await page.evaluate(csv => updateWeatherData(csv), currentRecord()); }
               }
               if (width === 393) {
+                await anemometerMotion(page);
                 await page.locator('#tempVal').locator('xpath=ancestor::*[contains(@class,"temp-hero")]').press('Enter');
                 await historyReady(page, '10m', 24); assert.equal(requests.at(-1).metric, 'air');
                 await page.locator('.history-close').click();

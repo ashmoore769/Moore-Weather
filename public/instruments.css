@@ -94,6 +94,9 @@
 .thermal-card[open] .thermal-title svg { transform:rotate(180deg); }
 #twlStatus { color:var(--text); font-size:12px; }
 #twlHistory { width:100%; height:38px; margin:4px 0; color:#8fc8cc; }
+.thermal-caption { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:2px 6px; }
+.thermal-caption span { white-space:nowrap; }
+#twlDirection { color:var(--text); }
 .thermal-notes { padding:0 14px 10px; font-size:12px; line-height:1.45; color:var(--muted); }
 .thermal-notes p { margin:0 0 6px; }
 #twlRange { color:var(--text); font-weight:600; }

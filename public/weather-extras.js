@@ -18,45 +18,122 @@
     return {speed:sensor('1'), gust:sensor('25'), total:sensor('30'), minute:sensor('5'),
       rate:sensor('31'), remaining:lifetime - age};
   }
-  function windsock(speed, gust) {
+  const restAngle = .72;
+  // Viewed a little from above. Each hemispherical cup opens tangentially to
+  // the rotor. Its lip projects to an ellipse, edge-on as it crosses the mast.
+  function rotor(angle) {
+    const radius = 12, tilt = .39;
+    const cups = Array.from({length:3}, (_,i) => {
+      const a = angle + i * Math.PI * 2 / 3, x = Math.cos(a), depth = Math.sin(a);
+      const cx = 56 + 37*x, cy = 27 + 37*tilt*depth;
+      const direction = Math.atan2(tilt*x, -depth);
+      const dx = Math.sin(direction)*radius, dy = -Math.cos(direction)*radius;
+      const p = fixed(cx+dx) + ' ' + fixed(cy+dy), q = fixed(cx-dx) + ' ' + fixed(cy-dy);
+      const minor = Math.abs(x) * Math.sqrt(1-tilt*tilt) * radius;
+      const ellipse = 'A' + fixed(minor) + ' ' + radius + ' ' + fixed(direction*180/Math.PI);
+      const shell = 'M' + p + 'A12 12 0 0 0 ' + q + ellipse + ' 0 0 ' + p + 'Z';
+      const lip = 'M' + p + ellipse + ' 0 1 ' + q;
+      const inside = x > 0 ? lip + ellipse + ' 0 1 ' + p + 'Z' : '';
+      return {depth, arm:'M56 27L' + fixed(cx) + ' ' + fixed(cy), shell, inside, lip};
+    }).sort((a,b) => a.depth-b.depth);
+    return {arms:cups.map(c => c.arm).join(''), cups};
+  }
+  function anemometer(speed, gust, angle = restAngle) {
     const peak = Math.max(speed ?? 0, gust ?? 0);
     const limit = Math.max(50, Math.ceil(peak / 50) * 50);
-    // Speed extends the fabric. A gust independently moves the gold diamond.
-    // A change of scale on the ruler must not lower the sock.
-    let fabric = '';
-    if (speed !== null) {
-      const lift = Math.min(1, speed / 50), extension = Math.sin(lift * Math.PI / 2);
-      function edge(t, side) {
-        const reach = 72 * extension + 15 * (1 - extension);
-        const sag = 39 * (1 - lift);
-        const x = 30 + reach * t + 12 * (1 - extension) * (1 - (1-t)**3);
-        const y = 18 + sag * t ** 1.7;
-        const tangent = Math.atan2(1.7 * sag * t ** .7, reach + 36 * (1 - extension) * (1-t)**2);
-        const radius = side * (12 - t * 7);
-        return fixed(x - Math.sin(tangent) * radius) + ' ' + fixed(y + Math.cos(tangent) * radius);
-      }
-      for (let i = 0; i < 5; i++) {
-        const a = i / 5, b = a + .2, mid = a + .1;
-        const band = i % 2 ? 'sockWhite' : 'sockTeal';
-        fabric += `<path fill="url(#${band})" d="M${edge(a,-1)} Q${edge(mid,-1)} ${edge(b,-1)} L${edge(b,1)} Q${edge(mid,1)} ${edge(a,1)}Z"/>`;
-      }
-      fabric = `<g class="wind-fabric">${fabric}
-        <ellipse cx="30" cy="18" rx="3.8" ry="12" fill="#135860" stroke="#b7ffec" stroke-width="1.7"/></g>`;
-    }
+    const {arms, cups} = rotor(angle);
+    const cup = c => `<g class="anemometer-cup">
+      <path d="${c.shell}" fill="url(#cupShell)" stroke="#8ab6c2" stroke-width="1"/>
+      <path d="${c.inside}" fill="url(#cupInside)"/>
+      <path d="${c.lip}" fill="none" stroke="#c2fff5" stroke-width="2" stroke-linecap="round"/>
+    </g>`;
     const bar = speed === null ? '' : `<rect class="wind-amount" x="8" y="68" width="${fixed(96 * (speed / limit))}" height="5" rx="2.5" fill="#54d2c2"/>`;
     const marker = gust === null ? '' : `<path class="gust-marker" transform="translate(${fixed(8+96*(gust/limit))} 70.5)"
       d="M0-7 6 0 0 7-6 0Z" fill="var(--extra-gold)" stroke="var(--surface)" stroke-width="1.5"/>`;
     const svg = `<defs>
-      <linearGradient id="sockTeal" x2="0" y2="1"><stop stop-color="#b0fbeb"/><stop offset=".32" stop-color="#5ce1cd"/><stop offset="1" stop-color="#168781"/></linearGradient>
-      <linearGradient id="sockWhite" x2="0" y2="1"><stop stop-color="#f8ffff"/><stop offset="1" stop-color="#a3c0c8"/></linearGradient>
+      <radialGradient id="cupShell" cx=".32" cy=".22" r=".82">
+        <stop stop-color="#fff"/><stop offset=".32" stop-color="#dae9ee"/><stop offset=".75" stop-color="#84adbf"/><stop offset="1" stop-color="#3e687a"/>
+      </radialGradient>
+      <radialGradient id="cupInside" cx=".4" cy=".24" r=".84">
+        <stop stop-color="#092e3c"/><stop offset=".56" stop-color="#166069"/><stop offset=".91" stop-color="#48c5b8"/><stop offset="1" stop-color="#90f5e4"/>
+      </radialGradient>
+      <linearGradient id="anemometerSteel">
+        <stop stop-color="#608595"/><stop offset=".3" stop-color="#e6f7ff"/><stop offset=".6" stop-color="#abc9d5"/><stop offset="1" stop-color="#537683"/>
+      </linearGradient>
     </defs>
-    <path d="M4 60H25M14 60V9" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/>
-    <path d="M30 6 14 18 30 30" stroke="currentColor" stroke-width="1.8" fill="none"/>
-    <circle cx="14" cy="7" r="3.3" fill="var(--extra-gold)"/>${fabric}
+    <g class="anemometer-mast">
+      <path d="M52 29H60V56L70 58V61H42V58L52 56Z" fill="url(#anemometerSteel)"/>
+      <rect x="50" y="31" width="12" height="11" rx="2" fill="url(#anemometerSteel)"/>
+      <path d="M50 36h12" stroke="#167c7a" stroke-width="4"/>
+    </g>
+    <g class="anemometer-arms" stroke-linecap="round">
+      <path d="${arms}" stroke="#799fab" stroke-width="4.8"/>
+      <path d="${arms}" transform="translate(0 -1)" stroke="#e2f5fb" stroke-width="2"/>
+    </g>
+    ${cup(cups[0])}${cup(cups[1])}
+    <g class="anemometer-hub">
+      <rect x="48" y="22" width="16" height="11" rx="4" fill="url(#anemometerSteel)"/>
+      <ellipse cx="56" cy="23" rx="8" ry="4.5" fill="#4dd3c6" stroke="#d3fff9" stroke-width="1.6"/>
+      <ellipse cx="55" cy="22" rx="3.5" ry="1.5" fill="#cafff8"/>
+    </g>
+    ${cup(cups[2])}
     <rect x="8" y="68" width="96" height="5" rx="2.5" fill="var(--border-strong)"/>${bar}
     <path d="M8 76v4m19.2-4v3m19.2-3v3m19.2-3v3m19.2-3v3m19.2-3v4" stroke="currentColor" stroke-width="1.6"/>${marker}
     <text x="3" y="94">0</text><text x="109" y="94" text-anchor="end">${limit}</text>`;
-    return {svg, note: `Speed scale 0 to ${limit} km/h.` + (gust === null ? '' : ' The gold diamond marks the peak gust.')};
+    return {svg, note: `Three-cup anemometer. Speed scale 0 to ${limit} km/h.` + (gust === null ? '' : ' The gold diamond marks the peak gust.')};
+  }
+
+  function driveRotor(win, doc, graphic) {
+    // A static instrument still shows speed and gust on older browsers.
+    if (!win.requestAnimationFrame || !win.IntersectionObserver || !win.matchMedia) return () => {};
+    const reduced = win.matchMedia('(prefers-reduced-motion: reduce)');
+    let angle = restAngle, speed = null, visible = false, frame = null, last = null;
+    let arms, cups;
+    function paint() {
+      const shape = rotor(angle);
+      for (const arm of arms) arm.setAttribute('d', shape.arms);
+      shape.cups.forEach(({shell, inside, lip}, i) => {
+        const paths = cups[i].children;
+        paths[0].setAttribute('d', shell);
+        paths[1].setAttribute('d', inside);
+        paths[2].setAttribute('d', lip);
+      });
+    }
+    function tick(now) {
+      if (last === null) last = now;
+      const elapsed = now - last;
+      if (elapsed >= 32) {
+        // Keep even high winds below one turn per second at this small size.
+        const turns = Math.min(elapsed, 100) / 1000 * speed / (speed + 22);
+        angle = (angle - turns * Math.PI * 2) % (Math.PI * 2);
+        paint();
+        last = now;
+      }
+      frame = win.requestAnimationFrame(tick);
+    }
+    function sync() {
+      if (speed > 0 && visible && !doc.hidden && !reduced.matches) {
+        paint();
+        if (frame === null) frame = win.requestAnimationFrame(tick);
+      } else {
+        if (frame !== null) win.cancelAnimationFrame(frame);
+        frame = last = null;
+      }
+    }
+    new win.IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      sync();
+    }).observe(graphic);
+    doc.addEventListener('visibilitychange', sync);
+    if (reduced.addEventListener) reduced.addEventListener('change', sync);
+    else reduced.addListener(sync);
+    return value => {
+      speed = value;
+      // The SVG is replaced only when a new reading changes the instrument.
+      arms = graphic.querySelectorAll('.anemometer-arms path');
+      cups = graphic.querySelectorAll('.anemometer-cup');
+      sync();
+    };
   }
 
   function rain(total, minute) {
@@ -151,9 +228,10 @@
         }
         graphic.title = note.textContent = active ? description : '';
       }
-      return {detail, draw};
+      return {detail, draw, graphic};
     }
-    const wind = instrument('windSpeedVal', 'windSock');
+    const wind = instrument('windSpeedVal', 'anemometer');
+    const spin = driveRotor(win, doc, wind.graphic);
     const gauge = instrument('rainSince9Val', 'rainGauge');
     const evaporation = instrument('evapRateVal', 'evapPan');
     const volume = doc.createElement('strong'), area = doc.createElement('span');
@@ -169,7 +247,8 @@
       if (row) expiry = win.setTimeout(update, row.remaining + 5);
       const {speed = null, gust = null, total = null, minute = null, rate = null} = row || {};
       wind.detail.toggleAttribute('data-peak', gust !== null);
-      wind.draw(windsock(speed, gust), speed !== null || gust !== null);
+      wind.draw(anemometer(speed, gust), speed !== null || gust !== null);
+      spin(speed);
       gauge.draw(rain(total, minute), total !== null || minute > 0);
       const night = win.MooreWeatherDials?.daylight(forecast, now)?.night;
       evaporation.draw(pan(rate, night), rate !== null);
@@ -182,5 +261,5 @@
     doc.addEventListener('visibilitychange', () => { if (!doc.hidden) update(); });
     update();
   }
-  return {sample, windsock, rain, litres, pan, mount};
+  return {sample, anemometer, rotor, driveRotor, rain, litres, pan, mount};
 });

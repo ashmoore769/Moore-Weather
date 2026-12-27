@@ -13,6 +13,7 @@
     for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
     if (text !== undefined) node.textContent = text;
     parent.append(node);
+    return node;
   }
   // Keep all 16 compass sectors distinct when the smallest dial hides subdivisions.
   const windTicks = byId('windTicks');
@@ -71,15 +72,19 @@
     scale.toggleAttribute('data-missing', !valid(value));
   }
 
-  // Show a broader range than the reference alert screen so overnight readings
-  // retain a meaningful position. Values above 400 still display numerically.
+  // Keep the W/m² reading intact. Greater heat stress moves right on the
+  // dial and up on the time series. Both use the same station colour bands.
+  const bands = [[0,115,'#ee9992'],[115,140,'#f7bc7f'],[140,220,'#a4d9a8'],[220,400,'#67cfa1']];
+  function twlColour(v) {
+    return (bands.find(([,end]) => v < end) || bands.at(-1))[2];
+  }
   function point(v, radius) {
-    const angle = (154 + Math.min(v, 400) * 232 / 400) * Math.PI / 180;
+    const angle = (154 + (400 - Math.min(v, 400)) * 232 / 400) * Math.PI / 180;
     return [74 + Math.cos(angle) * radius, 68 + Math.sin(angle) * radius];
   }
   const arc = byId('twlArc');
-  for (const [start, end, colour] of [[0,115,'#ee9992'],[115,140,'#f7bc7f'],[140,220,'#9bd6ab'],[220,400,'#73c7ba']]) {
-    shape(arc, 'path', { d:'M' + point(start,61) + ' A61 61 0 0 1 ' + point(end,61), fill:'none', stroke:colour, 'stroke-width':8 });
+  for (const [start, end, colour] of bands) {
+    shape(arc, 'path', { d:'M' + point(start,61) + ' A61 61 0 0 0 ' + point(end,61), fill:'none', stroke:colour, 'stroke-width':8 });
   }
   for (let v = 0; v <= 400; v += 10) {
     const [x1,y1] = point(v,54), [x2,y2] = point(v,v % 50 ? 51 : 48);
@@ -105,7 +110,8 @@
     plot.replaceChildren();
     const values = Array.isArray(points) ? points.filter(valid) : [];
     range.hidden = !values.length;
-    byId('twlHistoryLabel').textContent = values.length ? '24 hours · 10 min' : '—';
+    byId('twlHistoryLabel').textContent = values.length ? '24 h · 10 min' : '—';
+    byId('twlDirection').hidden = !values.length;
     if (!values.length) {
       range.textContent = '';
       plot.setAttribute('aria-label', 'Thermal work limit · no estimates');
@@ -113,27 +119,46 @@
     }
     const low = Math.min(...values), high = Math.max(...values);
     range.textContent = '24-hour estimates · ' + low.toFixed(1) + ' to ' + high.toFixed(1) + ' W/m² · ' + values.length + ' of ' + points.length + ' intervals';
-    plot.setAttribute('aria-label', range.textContent);
+    plot.setAttribute('aria-label', range.textContent + '. Higher on the chart means lower TWL and greater heat stress.');
     const width = plot.clientWidth, height = plot.clientHeight;
     if (!width || !height) return;
     plot.setAttribute('preserveAspectRatio', 'xMidYMid meet');
     plot.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
-    const pad = Math.max(0, (5 - (high - low)) / 2);
+    // Always include the station's inner thresholds so a small change on
+    // a cool night cannot look like a full-height spike. Retain all extremes.
+    const min = Math.min(low, bands[0][1]), max = Math.max(high, bands.at(-1)[0]);
     const ticks = [...new Set([low, high])].map(value => ({value, text: value.toFixed(1)}));
-    const layout = WeatherChart.previewLayout(width, height, {min: low - pad, max: high + pad, ticks});
+    const layout = WeatherChart.previewLayout(width, height, {min, max, ticks});
+    const yAt = v => height - layout.y(v);
+    // Keep close labels readable without moving the actual extrema. A fine
+    // leader points back to the right height when the labels must separate.
+    const compressed = layout.labels.some(t => Math.abs(t.lineY - t.y) > 1);
+    const left = layout.left + (compressed ? 5 : 0);
     for (const label of layout.labels) {
-      shape(plot, 'text', {class:'preview-tick', x:label.x, y:label.y, dy:'.34em', 'font-size':label.size}, label.text);
+      const y = height - label.y;
+      if (compressed) shape(plot,'line',{x1:label.x+2, y1:y, x2:left-2, y2:yAt(label.value), stroke:'var(--muted)', opacity:.45});
+      shape(plot, 'text', {class:'preview-tick', x:label.x, y, dy:'.34em', 'font-size':label.size}, label.text);
+    }
+    // Use plot coordinates so a flat line and a detached point have the same
+    // colour as the gauge. Put both stops at a threshold for a crisp change.
+    const gradient = shape(shape(plot,'defs',{}),'linearGradient',{
+      id:'twlTrace', gradientUnits:'userSpaceOnUse', x1:0, x2:0, y1:yAt(min), y2:yAt(max)
+    });
+    for (const [start,end,colour] of bands) {
+      for (const v of [start,end]) {
+        shape(gradient,'stop',{offset:Math.min(1,Math.max(0,(v-min)/(max-min))), 'stop-color':colour});
+      }
     }
     let d = '', end;
     points.forEach((v,i) => {
       if (!valid(v)) return;
-      const x = layout.left + (layout.right - layout.left) * i / Math.max(1,points.length - 1), y = layout.y(v);
+      const x = left + (layout.right - left) * i / Math.max(1,points.length - 1), y = yAt(v);
       d += (valid(points[i-1]) ? 'L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1);
-      if (!valid(points[i-1]) && !valid(points[i+1])) shape(plot,'circle',{cx:x,cy:y,r:1.5,fill:'currentColor'});
-      end = {cx:x,cy:y};
+      if (!valid(points[i-1]) && !valid(points[i+1])) shape(plot,'circle',{cx:x,cy:y,r:1.5,fill:twlColour(v)});
+      end = {cx:x,cy:y,fill:twlColour(v)};
     });
-    shape(plot, 'path', {d, fill:'none', stroke:'currentColor', 'stroke-width':1.9, 'stroke-linejoin':'round', 'vector-effect':'non-scaling-stroke'});
-    shape(plot, 'circle', {...end, r:2.4, fill:'currentColor'});
+    shape(plot, 'path', {d, fill:'none', stroke:'url(#twlTrace)', 'stroke-width':2.1, 'stroke-linejoin':'round'});
+    shape(plot, 'circle', {...end, r:2.4});
   }
   if (typeof ResizeObserver === 'function') {
     new ResizeObserver(() => { if (thermalPoints) history(thermalPoints); }).observe(byId('twlHistory'));

@@ -30,11 +30,11 @@ html[data-theme="dark"] .weather-extra {
   letter-spacing:0; font-variant-numeric:tabular-nums;
 }
 .extra-graphic[data-muted] { opacity:.38; }
-#windSockDetail[data-peak]::before {
+#anemometerDetail[data-peak]::before {
   content:""; display:inline-block; width:6px; height:6px;
   background:var(--extra-gold); transform:rotate(45deg); margin:0 5px 1px 1px;
 }
-#windSockDetail strong, #rainGaugeDetail strong, #evapPanDetail strong {
+#anemometerDetail strong, #rainGaugeDetail strong, #evapPanDetail strong {
   display:inline-block; white-space:nowrap;
 }
 #rainGaugeDetail { gap:2px 7px; }
@@ -48,7 +48,7 @@ html[data-theme="dark"] .weather-extra {
   .weather-extra > .current-reading-value { grid-column:1; }
   .weather-extra .extra-graphic { grid-row:1 / 3; width:76px; }
 }
-/* Only two brief passes on a change. No continuous animation or JS frame loop. */
+/* Rain and vapour play only two brief passes on a change. */
 @media (prefers-reduced-motion:no-preference) {
   .extra-graphic .rain-drop { animation:extra-rain 1.1s ease-in 2; }
   .extra-graphic .rain-drop:nth-child(2) { animation-delay:.2s; }
