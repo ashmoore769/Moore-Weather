@@ -19,106 +19,183 @@
       rate:sensor('31'), remaining:lifetime - age};
   }
   const restAngle = .72;
-  // Viewed a little from above. Each hemispherical cup opens tangentially to
-  // the rotor. Its lip projects to an ellipse, edge-on as it crosses the mast.
-  function rotor(angle) {
-    const radius = 12, tilt = .39;
+  const clamp = (n, low, high) => Math.min(high, Math.max(low, n));
+  // The dial shares the compass face beside it: 88 units across, centred on 44.
+  // Calm sits at half past seven and full scale at half past four, which leaves
+  // the bottom of the ring open for the mast.
+  function dialPoint(share, radius) {
+    const a = (135 + 270 * clamp(share, 0, 1)) * Math.PI / 180;
+    return [fixed(44 + Math.cos(a) * radius), fixed(44 + Math.sin(a) * radius)];
+  }
+  function dialArc(share, radius) {
+    return 'M' + dialPoint(0, radius).join(' ') + 'A' + radius + ' ' + radius + ' 0 ' + (share > 2/3 ? 1 : 0) + ' 1 ' + dialPoint(share, radius).join(' ');
+  }
+  // Three cups on a level rotor, seen from a little above. Each cup is a solid
+  // of revolution: a round lip narrowing to a blunt nose that leads the turn.
+  // Its outline is the furthest reach of its slices in each screen direction.
+  const orbit = {x:44, y:37, radius:22, tilt:.43};
+  const cupSize = 8.8, cupLength = 11;
+  const slices = Array.from({length:12}, (_,i) => {
+    const s = Math.sin(i / 11 * Math.PI / 2);
+    return {along:cupLength * s, radius:cupSize * (1 - s ** 2.1) ** .6};
+  });
+  const compass = Array.from({length:36}, (_,i) => [Math.cos(i * Math.PI / 18), Math.sin(i * Math.PI / 18)]);
+  function rotor(angle, blur = 0) {
+    const {tilt} = orbit, facing = Math.sqrt(1 - tilt * tilt);
+    const at = a => [orbit.x + orbit.radius * Math.cos(a), orbit.y + orbit.radius * tilt * Math.sin(a)];
     const cups = Array.from({length:3}, (_,i) => {
-      const a = angle + i * Math.PI * 2 / 3, x = Math.cos(a), depth = Math.sin(a);
-      const cx = 56 + 37*x, cy = 27 + 37*tilt*depth;
-      const direction = Math.atan2(tilt*x, -depth);
-      const dx = Math.sin(direction)*radius, dy = -Math.cos(direction)*radius;
-      const p = fixed(cx+dx) + ' ' + fixed(cy+dy), q = fixed(cx-dx) + ' ' + fixed(cy-dy);
-      const minor = Math.abs(x) * Math.sqrt(1-tilt*tilt) * radius;
-      const ellipse = 'A' + fixed(minor) + ' ' + radius + ' ' + fixed(direction*180/Math.PI);
-      const shell = 'M' + p + 'A12 12 0 0 0 ' + q + ellipse + ' 0 0 ' + p + 'Z';
-      const lip = 'M' + p + ellipse + ' 0 1 ' + q;
-      const inside = x > 0 ? lip + ellipse + ' 0 1 ' + p + 'Z' : '';
-      return {depth, arm:'M56 27L' + fixed(cx) + ' ' + fixed(cy), shell, inside, lip};
-    }).sort((a,b) => a.depth-b.depth);
-    return {arms:cups.map(c => c.arm).join(''), cups};
+      const a = angle + i * Math.PI * 2 / 3, [cx, cy] = at(a);
+      // The nose points along the direction of travel.
+      const nx = Math.sin(a), ny = -Math.cos(a) * tilt, length = Math.hypot(nx, ny);
+      const ux = nx / length, uy = ny / length, squash = Math.abs(Math.cos(a)) * facing;
+      const outline = compass.map(([x,y]) => {
+        const forward = x * ux + y * uy, side = y * ux - x * uy;
+        let best = -Infinity, point;
+        for (const {along, radius} of slices) {
+          const reach = Math.hypot(forward * squash, side) * radius;
+          const far = along * length * forward + reach;
+          if (far <= best) continue;
+          best = far;
+          const f = along * length + (reach ? forward * squash * squash * radius * radius / reach : 0);
+          const s = reach ? side * radius * radius / reach : 0;
+          point = fixed(cx + f * ux - s * uy) + ' ' + fixed(cy + f * uy + s * ux);
+        }
+        return point;
+      });
+      const px = -uy * cupSize, py = ux * cupSize;
+      const p = fixed(cx + px) + ' ' + fixed(cy + py), q = fixed(cx - px) + ' ' + fixed(cy - py);
+      const half = 'A' + fixed(squash * cupSize) + ' ' + cupSize + ' ' + fixed(Math.atan2(uy, ux) * 180 / Math.PI) + ' 0 1 ';
+      const lip = 'M' + p + half + q + half + p + 'Z';
+      return {index:i, depth:Math.sin(a), arm:'M' + orbit.x + ' ' + orbit.y + 'L' + fixed(cx) + ' ' + fixed(cy),
+        shell:'M' + outline.join('L') + 'Z', lip, open:Math.cos(a) > 0};
+    }).sort((a,b) => a.depth - b.depth);
+    // A faint wake follows each cup and lengthens with the wind. Five strokes
+    // share a start, so they fade and taper towards the tail.
+    const wake = [1,2,3,4,5].map(step => blur <= 0 ? '' : [0,1,2].map(i => {
+      const from = angle + i * Math.PI * 2 / 3, reach = 1.5 * blur * step / 5;
+      return 'M' + [0,1,2,3,4].map(k => at(from + reach * k / 4).map(fixed).join(' ')).join('L');
+    }).join(''));
+    return {arms:cups.map(c => c.arm).join(''), cups, wake};
   }
   function anemometer(speed, gust, angle = restAngle) {
     const peak = Math.max(speed ?? 0, gust ?? 0);
     const limit = Math.max(50, Math.ceil(peak / 50) * 50);
-    const {arms, cups} = rotor(angle);
-    const cup = c => `<g class="anemometer-cup">
-      <path d="${c.shell}" fill="url(#cupShell)" stroke="#8ab6c2" stroke-width="1"/>
-      <path d="${c.inside}" fill="url(#cupInside)"/>
-      <path d="${c.lip}" fill="none" stroke="#c2fff5" stroke-width="2" stroke-linecap="round"/>
+    const {arms, cups, wake} = rotor(angle);
+    const cup = c => `<g class="anemometer-cup"${c.index ? '' : ' data-lead'}>
+      <path class="cup-lip" d="${c.lip}"/><path class="cup-shell" d="${c.shell}"/>
+      <path class="cup-inside" d="${c.lip}" visibility="${c.open ? 'visible' : 'hidden'}"/>
     </g>`;
-    const bar = speed === null ? '' : `<rect class="wind-amount" x="8" y="68" width="${fixed(96 * (speed / limit))}" height="5" rx="2.5" fill="#54d2c2"/>`;
-    const marker = gust === null ? '' : `<path class="gust-marker" transform="translate(${fixed(8+96*(gust/limit))} 70.5)"
-      d="M0-7 6 0 0 7-6 0Z" fill="var(--extra-gold)" stroke="var(--surface)" stroke-width="1.5"/>`;
+    let ticks = '';
+    for (let i = 1; i < 10; i++) {
+      const [x1,y1] = dialPoint(i / 10, 35.6), [x2,y2] = dialPoint(i / 10, i % 2 ? 34 : 32.6);
+      ticks += `<path d="M${x1} ${y1}L${x2} ${y2}" stroke-width="${i % 2 ? .8 : 1.4}" opacity="${i % 2 ? .5 : .95}"/>`;
+    }
+    const bar = speed > 0 ? `<path class="wind-amount" d="${dialArc(speed / limit, 38.4)}" stroke="url(#speedArc)" stroke-width="3.8" stroke-linecap="round" fill="none"/>` : '';
+    const [gx, gy] = dialPoint((gust ?? 0) / limit, 38.4);
+    const marker = gust === null ? '' : `<path class="gust-marker" transform="translate(${gx} ${gy})"
+      d="M0-5.4 4.6 0 0 5.4-4.6 0Z" fill="var(--extra-gold)" stroke="#102739" stroke-width="1.4"/>`;
     const svg = `<defs>
-      <radialGradient id="cupShell" cx=".32" cy=".22" r=".82">
-        <stop stop-color="#fff"/><stop offset=".32" stop-color="#dae9ee"/><stop offset=".75" stop-color="#84adbf"/><stop offset="1" stop-color="#3e687a"/>
+      <radialGradient id="speedFace" cx=".5" cy=".4" r=".6">
+        <stop stop-color="#24495b"/><stop offset=".76" stop-color="#142f43"/><stop offset="1" stop-color="#102739"/>
       </radialGradient>
-      <radialGradient id="cupInside" cx=".4" cy=".24" r=".84">
-        <stop stop-color="#092e3c"/><stop offset=".56" stop-color="#166069"/><stop offset=".91" stop-color="#48c5b8"/><stop offset="1" stop-color="#90f5e4"/>
-      </radialGradient>
-      <linearGradient id="anemometerSteel">
-        <stop stop-color="#608595"/><stop offset=".3" stop-color="#e6f7ff"/><stop offset=".6" stop-color="#abc9d5"/><stop offset="1" stop-color="#537683"/>
+      <linearGradient id="speedRim" x2=".3" y2="1">
+        <stop stop-color="#a6c6d8"/><stop offset=".5" stop-color="#426479"/><stop offset="1" stop-color="#668ca2"/>
       </linearGradient>
+      <linearGradient id="speedArc" gradientUnits="userSpaceOnUse" x1="8" y1="70" x2="80" y2="30">
+        <stop stop-color="#3db3ab"/><stop offset="1" stop-color="#91fff0"/>
+      </linearGradient>
+      <radialGradient id="cupShell" cx=".34" cy=".2" r=".95">
+        <stop stop-color="#fff"/><stop offset=".3" stop-color="#dcebf1"/><stop offset=".68" stop-color="#8fb2c1"/><stop offset="1" stop-color="#43687a"/>
+      </radialGradient>
+      <radialGradient id="cupLead" cx=".34" cy=".2" r=".95">
+        <stop stop-color="#e4fffa"/><stop offset=".3" stop-color="#8df0e2"/><stop offset=".68" stop-color="#37b5ac"/><stop offset="1" stop-color="#14656b"/>
+      </radialGradient>
+      <linearGradient id="cupInside" x1=".15" y1="0" x2=".8" y2="1">
+        <stop stop-color="#173c4b"/><stop offset=".55" stop-color="#3f7383"/><stop offset="1" stop-color="#a9cbd6"/>
+      </linearGradient>
+      <linearGradient id="mastSteel">
+        <stop stop-color="#54788a"/><stop offset=".32" stop-color="#e9f7fd"/><stop offset=".62" stop-color="#a5c3d0"/><stop offset="1" stop-color="#46697a"/>
+      </linearGradient>
+      <clipPath id="speedClip"><circle cx="44" cy="44" r="41.5"/></clipPath>
     </defs>
-    <g class="anemometer-mast">
-      <path d="M52 29H60V56L70 58V61H42V58L52 56Z" fill="url(#anemometerSteel)"/>
-      <rect x="50" y="31" width="12" height="11" rx="2" fill="url(#anemometerSteel)"/>
-      <path d="M50 36h12" stroke="#167c7a" stroke-width="4"/>
+    <circle cx="44" cy="44" r="42" fill="url(#speedFace)" stroke="url(#speedRim)"/>
+    <path d="${dialArc(1, 38.4)}" stroke="#96b1c6" stroke-opacity=".24" stroke-width="3.8" stroke-linecap="round" fill="none"/>${bar}
+    <g stroke="#d4e9f8" stroke-linecap="round">${ticks}</g>
+    <g class="anemometer-mast" clip-path="url(#speedClip)">
+      <path d="M42.3 46H45.7L46.6 90H41.4Z" fill="url(#mastSteel)"/>
+      <path d="M40 38H48V50Q48 53 45.8 53.6H42.2Q40 53 40 50Z" fill="url(#mastSteel)"/>
+      <path d="M40 44.6H48V47.2H40Z" fill="#1c8c88"/>
     </g>
-    <g class="anemometer-arms" stroke-linecap="round">
-      <path d="${arms}" stroke="#799fab" stroke-width="4.8"/>
-      <path d="${arms}" transform="translate(0 -1)" stroke="#e2f5fb" stroke-width="2"/>
+    <g class="anemometer-wake" fill="none" stroke="#bff5ee" stroke-opacity=".07" stroke-linecap="round" stroke-linejoin="round">
+      ${wake.map((d,i) => `<path d="${d}" stroke-width="${10 - 1.7 * i}"/>`).join('')}
     </g>
-    ${cup(cups[0])}${cup(cups[1])}
+    <g class="anemometer-arms" stroke-linecap="round" fill="none">
+      <path d="${arms}" stroke="#3c6071" stroke-width="3"/>
+      <path d="${arms}" transform="translate(0 -.5)" stroke="#dff2f9" stroke-width="1.3"/>
+    </g>
+    ${cup(cups[0])}
     <g class="anemometer-hub">
-      <rect x="48" y="22" width="16" height="11" rx="4" fill="url(#anemometerSteel)"/>
-      <ellipse cx="56" cy="23" rx="8" ry="4.5" fill="#4dd3c6" stroke="#d3fff9" stroke-width="1.6"/>
-      <ellipse cx="55" cy="22" rx="3.5" ry="1.5" fill="#cafff8"/>
+      <path d="M39.4 35.4V38.6A4.6 2.3 0 0 0 48.6 38.6V35.4Z" fill="url(#mastSteel)"/>
+      <ellipse cx="44" cy="35.4" rx="4.6" ry="2.3" fill="#e9f7fd"/>
+      <ellipse cx="44" cy="35.1" rx="2.3" ry="1.1" fill="#4dd3c6"/>
     </g>
-    ${cup(cups[2])}
-    <rect x="8" y="68" width="96" height="5" rx="2.5" fill="var(--border-strong)"/>${bar}
-    <path d="M8 76v4m19.2-4v3m19.2-3v3m19.2-3v3m19.2-3v3m19.2-3v4" stroke="currentColor" stroke-width="1.6"/>${marker}
-    <text x="3" y="94">0</text><text x="109" y="94" text-anchor="end">${limit}</text>`;
-    return {svg, note: `Three-cup anemometer. Speed scale 0 to ${limit} km/h.` + (gust === null ? '' : ' The gold diamond marks the peak gust.')};
+    ${cup(cups[1])}${cup(cups[2])}${marker}
+    <g text-anchor="middle" font-weight="700"><text x="26.5" y="71">0</text><text x="${limit < 100 ? 60 : 58.5}" y="71">${limit}</text></g>`;
+    return {svg, limit, note: `Three-cup anemometer. Speed scale 0 to ${limit} km/h.` + (gust === null ? '' : ' The gold diamond marks the peak gust.')};
   }
 
   function driveRotor(win, doc, graphic) {
     // A static instrument still shows speed and gust on older browsers.
     if (!win.requestAnimationFrame || !win.IntersectionObserver || !win.matchMedia) return () => {};
     const reduced = win.matchMedia('(prefers-reduced-motion: reduce)');
-    let angle = restAngle, speed = null, visible = false, frame = null, last = null;
-    let arms, cups;
+    // The rotor has a little inertia. It gathers and loses speed over a few
+    // seconds, and coasts to a stop in a calm. The number and ring never lag.
+    const settle = 1000, still = .25;
+    let angle = restAngle, target = null, turning = 0, visible = false, frame = null, last = null;
+    let arms, cups, wake;
+    const pace = speed => speed / (speed + 22);
+    const moving = () => target !== null && (target > 0 || turning > 0);
     function paint() {
-      const shape = rotor(angle);
+      const shape = rotor(angle, frame === null ? 0 : pace(turning));
       for (const arm of arms) arm.setAttribute('d', shape.arms);
-      shape.cups.forEach(({shell, inside, lip}, i) => {
-        const paths = cups[i].children;
-        paths[0].setAttribute('d', shell);
-        paths[1].setAttribute('d', inside);
-        paths[2].setAttribute('d', lip);
+      wake.forEach((trail, i) => trail.setAttribute('d', shape.wake[i]));
+      shape.cups.forEach(({index, shell, lip, open}, i) => {
+        const [edge, body, inside] = cups[i].children;
+        cups[i].toggleAttribute('data-lead', index === 0);
+        edge.setAttribute('d', lip);
+        body.setAttribute('d', shell);
+        inside.setAttribute('d', lip);
+        inside.setAttribute('visibility', open ? 'visible' : 'hidden');
       });
+    }
+    function halt() {
+      if (frame !== null) win.cancelAnimationFrame(frame);
+      frame = last = null;
     }
     function tick(now) {
       if (last === null) last = now;
       const elapsed = now - last;
       if (elapsed >= 32) {
+        const step = Math.min(elapsed, 100);
+        turning += (target - turning) * (1 - Math.exp(-step / settle));
+        if (target === 0 && turning < still) {
+          turning = 0;
+          halt();
+          paint();
+          return;
+        }
         // Keep even high winds below one turn per second at this small size.
-        const turns = Math.min(elapsed, 100) / 1000 * speed / (speed + 22);
-        angle = (angle - turns * Math.PI * 2) % (Math.PI * 2);
+        angle = (angle - step / 1000 * pace(turning) * Math.PI * 2) % (Math.PI * 2);
         paint();
         last = now;
       }
       frame = win.requestAnimationFrame(tick);
     }
     function sync() {
-      if (speed > 0 && visible && !doc.hidden && !reduced.matches) {
-        paint();
+      if (moving() && visible && !doc.hidden && !reduced.matches) {
         if (frame === null) frame = win.requestAnimationFrame(tick);
-      } else {
-        if (frame !== null) win.cancelAnimationFrame(frame);
-        frame = last = null;
-      }
+      } else halt();
+      paint();
     }
     new win.IntersectionObserver(([entry]) => {
       visible = entry.isIntersecting;
@@ -128,10 +205,13 @@
     if (reduced.addEventListener) reduced.addEventListener('change', sync);
     else reduced.addListener(sync);
     return value => {
-      speed = value;
+      target = value;
+      // A stale or missing reading is not a calm. Stop at once.
+      if (value === null) turning = 0;
       // The SVG is replaced only when a new reading changes the instrument.
       arms = graphic.querySelectorAll('.anemometer-arms path');
       cups = graphic.querySelectorAll('.anemometer-cup');
+      wake = graphic.querySelectorAll('.anemometer-wake path');
       sync();
     };
   }
@@ -202,7 +282,7 @@
   function mount(win, doc) {
     const current = doc.getElementById('weatherData');
     if (!current || !quality) return;
-    function instrument(id, name) {
+    function instrument(id, name, box = '0 0 112 96') {
       const body = doc.getElementById(id).closest('.current-reading-body');
       const detail = body.querySelector('.current-reading-detail');
       const graphic = doc.createElement('div'), note = doc.createElement('span');
@@ -223,14 +303,14 @@
       function draw({svg, note:description}, active) {
         graphic.toggleAttribute('data-muted', !active);
         if (previous !== svg) {
-          graphic.innerHTML = `<svg viewBox="0 0 112 96" focusable="false">${svg}</svg>`;
+          graphic.innerHTML = `<svg viewBox="${box}" focusable="false">${svg}</svg>`;
           previous = svg;
         }
         graphic.title = note.textContent = active ? description : '';
       }
       return {detail, draw, graphic};
     }
-    const wind = instrument('windSpeedVal', 'anemometer');
+    const wind = instrument('windSpeedVal', 'anemometer', '0 0 88 88');
     const spin = driveRotor(win, doc, wind.graphic);
     const gauge = instrument('rainSince9Val', 'rainGauge');
     const evaporation = instrument('evapRateVal', 'evapPan');
@@ -261,5 +341,5 @@
     doc.addEventListener('visibilitychange', () => { if (!doc.hidden) update(); });
     update();
   }
-  return {sample, anemometer, rotor, driveRotor, rain, litres, pan, mount};
+  return {sample, anemometer, dialPoint, rotor, driveRotor, rain, litres, pan, mount};
 });

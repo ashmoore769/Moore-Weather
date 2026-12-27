@@ -65,3 +65,13 @@ html[data-theme="dark"] .weather-extra {
   0%,100% { opacity:1; transform:translateY(0); }
   55% { opacity:.62; transform:translateY(-3px); }
 }
+/* The speed dial pairs with the compass in the next card, at the same size. */
+.weather-extra #anemometer { --extra-gold:#ffcc76; margin-block:-4px; }
+#anemometer text { font-size:10.5px; font-weight:700; fill:#d1e2ef; }
+#anemometer .cup-lip { fill:none; stroke:#e8f7fc; stroke-width:1.2; }
+#anemometer .cup-shell { fill:url(#cupShell); }
+#anemometer [data-lead] .cup-shell { fill:url(#cupLead); }
+#anemometer .cup-inside { fill:url(#cupInside); stroke:#e8f7fc; stroke-width:1.1; }
+@container (min-width:245px) {
+  .weather-extra #anemometer { width:82px; margin-block:-17px 0; }
+}

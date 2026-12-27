@@ -28,44 +28,72 @@ test('stale, failed and future observations cannot drive the instruments', () =>
   assert.equal(extras.sample(reading({},-90000),now).remaining, 270000);
 });
 
-test('the three-cup anemometer keeps the speed bar and a separate peak marker', () => {
-  const {anemometer} = extras;
+test('the speed ring and the separate peak marker share one scale', () => {
+  const {anemometer, dialPoint} = extras;
+  const end = svg => svg.match(/class="wind-amount" d="[^"]*?(-?[\d.]+) (-?[\d.]+)"/).slice(1).map(Number);
+  const marker = svg => svg.match(/class="gust-marker" transform="translate\((-?[\d.]+) (-?[\d.]+)\)"/).slice(1).map(Number);
   const steady = anemometer(25, 35);
   assert.equal(steady.svg.match(/class="anemometer-cup"/g).length, 3);
   assert.match(steady.svg, /class="anemometer-mast"/);
   assert.match(steady.svg, /class="anemometer-hub"/);
-  assert.match(steady.svg, /class="wind-amount"[^>]*width="48"/);
-  assert.match(steady.svg, /class="gust-marker" transform="translate\(75.2 70.5\)"/);
+  assert.deepEqual(end(steady.svg), dialPoint(.5, 38.4));
+  assert.deepEqual(marker(steady.svg), dialPoint(.7, 38.4));
   assert.match(steady.note, /0 to 50 km\/h/);
   const high = anemometer(25, 80);
   assert.match(high.note, /0 to 100 km\/h/);
-  assert.match(high.svg, /class="wind-amount"[^>]*width="24"/);
+  assert.deepEqual(end(high.svg), dialPoint(.25, 38.4));
   assert.match(anemometer(199.9,199.9).note, /0 to 200/);
+  // Half scale is straight up. Calm and full scale sit level, either side of the mast.
+  assert.deepEqual(dialPoint(.5, 38.4), [44, 5.6]);
+  assert.equal(dialPoint(0, 38.4)[1], dialPoint(1, 38.4)[1]);
+  assert.equal(dialPoint(0, 38.4)[0] + dialPoint(1, 38.4)[0], 88);
   assert.doesNotMatch(anemometer(null, 10).svg, /wind-amount/);
+  assert.doesNotMatch(anemometer(0, 10).svg, /wind-amount/);
   assert.doesNotMatch(anemometer(8, null).svg, /gust-marker/);
   assert.match(anemometer(0,0).svg, /gust-marker/);
 });
 
-test('three equally spaced cups pass in front of and behind the hub', () => {
+test('three equally spaced cups stay on the dial and pass in front of and behind the hub', () => {
   for (let deg = 0; deg < 360; deg += 5) {
     const angle = deg * Math.PI / 180;
-    const shape = extras.rotor(angle);
+    const shape = extras.rotor(angle, 1);
     assert.doesNotMatch(JSON.stringify(shape), /NaN|undefined|Infinity/);
     const [a,b,c] = shape.cups;
     assert.ok(a.depth <= b.depth && b.depth <= c.depth);
     assert.ok(a.depth < 0 && c.depth > 0);
-    assert.ok(shape.cups.some(cup => cup.inside) && shape.cups.some(cup => !cup.inside));
+    assert.ok(shape.cups.some(cup => cup.open) && shape.cups.some(cup => !cup.open));
+    assert.deepEqual(shape.cups.map(cup => cup.index).sort(), [0,1,2]);
+    // Clear of the ticks, which reach in to 32.6 from the centre.
+    for (const cup of shape.cups) {
+      for (const [,x,y] of cup.shell.matchAll(/(-?[\d.]+) (-?[\d.]+)/g)) {
+        assert.ok(Math.hypot(x - 44, y - 44) < 32.6, 'cup outline leaves the dial at ' + deg);
+      }
+    }
   }
-  assert.equal(extras.rotor(.1).arms, extras.rotor(.1 + 2*Math.PI/3).arms);
+  assert.ok(extras.rotor(.1).wake.every(d => d === ''));
 });
 
-test('the rotor follows measured speed and suspends animation for calm, missing, hidden or reduced motion', () => {
+test('the closed nose of every cup leads the turn', () => {
+  for (let deg = 0; deg < 360; deg += 10) {
+    const angle = deg * Math.PI / 180, step = .01;
+    const now = extras.rotor(angle), next = extras.rotor(angle - step);
+    for (const cup of now.cups) {
+      const centre = d => d.match(/L(-?[\d.]+) (-?[\d.]+)$/).slice(1).map(Number);
+      const [x,y] = centre(cup.arm), [nx,ny] = centre(next.cups.find(c => c.index === cup.index).arm);
+      const points = [...cup.shell.matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map(m => [m[1] - x, m[2] - y]);
+      const reach = sign => Math.max(...points.map(p => sign * (p[0] * (nx - x) + p[1] * (ny - y))));
+      assert.ok(reach(1) >= reach(-1) - 1e-6);
+    }
+  }
+});
+
+test('the rotor gathers speed, coasts to a stop, and suspends for missing, hidden or reduced motion', () => {
   const path = () => ({setAttribute(key, value) {this[key] = value;}});
-  const arms = [path(), path()];
-  const cups = Array.from({length:3}, () => ({children:[path(), path(), path()]}));
-  const graphic = {querySelectorAll:s => s.includes('arms') ? arms : cups};
+  const arms = [path(), path()], wake = Array.from({length:5}, path);
+  const cups = Array.from({length:3}, () => ({children:[path(), path(), path()], toggleAttribute(key, on) {this[key] = on;}}));
+  const graphic = {querySelectorAll:s => s.includes('arms') ? arms : s.includes('wake') ? wake : cups};
   const frames = new Map();
-  let sequence = 0, intersect, visibility, preference;
+  let sequence = 0, clock = 0, intersect, visibility, preference;
   const reduced = {matches:false, addEventListener(name, fn) {preference = fn;}};
   const doc = {hidden:false, addEventListener(name, fn) {visibility = fn;}};
   const win = {
@@ -77,39 +105,58 @@ test('the rotor follows measured speed and suspends animation for calm, missing,
     requestAnimationFrame(fn) {frames.set(++sequence, fn); return sequence;},
     cancelAnimationFrame(id) {frames.delete(id);}
   };
-  function tick(time) {
+  function tick(ms) {
     assert.equal(frames.size, 1);
     const [id, fn] = frames.entries().next().value;
     frames.delete(id);
-    fn(time);
+    fn(clock += ms);
   }
+  const wakeLength = () => wake[4].d.length && Math.hypot(...[0,1].map(i => {
+    const n = wake[4].d.match(/-?[\d.]+/g).map(Number);
+    return n[8 + i] - n[i];
+  }));
   const spin = extras.driveRotor(win, doc, graphic);
   spin(11);
   assert.equal(frames.size, 0);
+  assert.equal(arms[0].d, extras.rotor(.72).arms);
   intersect(true);
   tick(0);
   const start = arms[0].d;
   tick(20);
-  assert.equal(arms[0].d, start);
-  tick(50);
-  assert.equal(arms[0].d, extras.rotor(.72 - Math.PI/30).arms);
-  assert.equal(cups[0].children[0].d, extras.rotor(.72 - Math.PI/30).cups[0].shell);
-  spin(44);
-  tick(100);
-  assert.equal(arms[0].d, extras.rotor(.72 - Math.PI/10).arms);
+  assert.equal(arms[0].d, start, 'drawn at most thirty times a second');
+  tick(30);
+  assert.notEqual(arms[0].d, start);
   assert.equal(arms[1].d, arms[0].d);
-  for (const value of [0, null]) {
-    spin(value);
-    assert.equal(frames.size, 0);
-    spin(11);
-    assert.equal(frames.size, 1);
-  }
+  const early = wakeLength();
+  for (let i = 0; i < 200; i++) tick(50);
+  assert.ok(wakeLength() > early, 'the wake lengthens as the rotor gathers speed');
+  assert.equal(cups.filter(cup => cup['data-lead']).length, 1);
+  // Calm: it coasts, then stops drawing altogether, without jumping back.
+  spin(0);
+  assert.equal(frames.size, 1);
+  let coasting = 0, last;
+  while (frames.size && coasting < 400) { last = arms[0].d; tick(50); coasting++; }
+  assert.equal(frames.size, 0);
+  assert.ok(coasting * 50 > 1000 && coasting * 50 < 8000, 'coasts for ' + coasting * 50 + ' ms');
+  assert.equal(arms[0].d, last);
+  assert.ok(wake.every(trail => trail.d === ''));
+  spin(0);
+  assert.equal(frames.size, 0);
+  // A missing reading is not a calm.
+  spin(11);
+  assert.equal(frames.size, 1);
+  spin(null);
+  assert.equal(frames.size, 0);
+  assert.ok(wake.every(trail => trail.d === ''));
+  spin(11);
+  assert.equal(frames.size, 1);
   intersect(false);
   assert.equal(frames.size, 0);
   reduced.matches = true;
   preference();
   intersect(true);
   assert.equal(frames.size, 0);
+  assert.ok(wake.every(trail => trail.d === ''));
   reduced.matches = false;
   preference();
   assert.equal(frames.size, 1);
