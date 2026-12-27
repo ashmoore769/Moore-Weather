@@ -50,17 +50,18 @@
       const ux = nx / length, uy = ny / length, squash = Math.abs(Math.cos(a)) * facing;
       const outline = compass.map(([x,y]) => {
         const forward = x * ux + y * uy, side = y * ux - x * uy;
-        let best = -Infinity, point;
-        for (const {along, radius} of slices) {
-          const reach = Math.hypot(forward * squash, side) * radius;
-          const far = along * length * forward + reach;
+        const projection = Math.hypot(forward * squash, side);
+        let best = -Infinity, outer;
+        for (const slice of slices) {
+          const far = slice.along * length * forward + projection * slice.radius;
           if (far <= best) continue;
           best = far;
-          const f = along * length + (reach ? forward * squash * squash * radius * radius / reach : 0);
-          const s = reach ? side * radius * radius / reach : 0;
-          point = fixed(cx + f * ux - s * uy) + ' ' + fixed(cy + f * uy + s * ux);
+          outer = slice;
         }
-        return point;
+        const {along, radius} = outer, reach = projection * radius;
+        const f = along * length + (reach ? forward * squash * squash * radius * radius / reach : 0);
+        const s = reach ? side * radius * radius / reach : 0;
+        return fixed(cx + f * ux - s * uy) + ' ' + fixed(cy + f * uy + s * ux);
       });
       const px = -uy * cupSize, py = ux * cupSize;
       const p = fixed(cx + px) + ' ' + fixed(cy + py), q = fixed(cx - px) + ' ' + fixed(cy - py);
@@ -171,6 +172,8 @@
     function halt() {
       if (frame !== null) win.cancelAnimationFrame(frame);
       frame = last = null;
+      // Never replay old momentum after a pause or a missing reading.
+      turning = 0;
     }
     function tick(now) {
       if (last === null) last = now;
@@ -179,7 +182,6 @@
         const step = Math.min(elapsed, 100);
         turning += (target - turning) * (1 - Math.exp(-step / settle));
         if (target === 0 && turning < still) {
-          turning = 0;
           halt();
           paint();
           return;
@@ -197,8 +199,8 @@
       } else halt();
       paint();
     }
-    new win.IntersectionObserver(([entry]) => {
-      visible = entry.isIntersecting;
+    new win.IntersectionObserver(entries => {
+      visible = entries[entries.length - 1].isIntersecting;
       sync();
     }).observe(graphic);
     doc.addEventListener('visibilitychange', sync);
@@ -206,8 +208,6 @@
     else reduced.addListener(sync);
     return value => {
       target = value;
-      // A stale or missing reading is not a calm. Stop at once.
-      if (value === null) turning = 0;
       // The SVG is replaced only when a new reading changes the instrument.
       arms = graphic.querySelectorAll('.anemometer-arms path');
       cups = graphic.querySelectorAll('.anemometer-cup');

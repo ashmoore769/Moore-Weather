@@ -150,6 +150,16 @@ test('the rotor gathers speed, coasts to a stop, and suspends for missing, hidde
   assert.ok(wake.every(trail => trail.d === ''));
   spin(11);
   assert.equal(frames.size, 1);
+  tick(0);
+  tick(100);
+  assert.ok(wakeLength() > 0);
+  intersect(false);
+  spin(0);
+  clock += 120000;
+  intersect(true);
+  assert.equal(frames.size, 0, 'do not replay old wind when returning to calm');
+  assert.ok(wake.every(trail => trail.d === ''));
+  spin(11);
   intersect(false);
   assert.equal(frames.size, 0);
   reduced.matches = true;
