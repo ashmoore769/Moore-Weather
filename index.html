@@ -1138,7 +1138,9 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outlin
 <script defer src="/weather-extras.js?v=5"></script>
 <script defer src="/replay.js?v=2"></script>
 <script defer src="/water-instruments.js?v=1"></script>
-<script defer src="/history.js?v=26"></script>
+<script defer src="/power-balance.js?v=1"></script>
+<script defer src="/power-cards.js?v=1"></script>
+<script defer src="/history.js?v=27"></script>
 <link rel="stylesheet" href="/water.css?v=11">
 <link rel="stylesheet" href="/water-instruments.css?v=1">
 <link rel="stylesheet" href="/station-shell.css?v=8">
@@ -1146,10 +1148,10 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outlin
 <link rel="stylesheet" href="/dashboard.css?v=22">
 <link rel="stylesheet" href="/solar.css?v=7">
 <link rel="stylesheet" href="/yard-power.css?v=3">
-<script defer src="/yard-power.js?v=7"></script>
+<script defer src="/yard-power.js?v=8"></script>
 
 <script defer src="/solar.js?v=8"></script>
-<link rel="stylesheet" href="/power-cards.css?v=5">
+<link rel="stylesheet" href="/power-cards.css?v=6">
 <link rel="stylesheet" href="/forecast-summary.css?v=5">
 <script defer src="/forecast-summary-model.js?v=1"></script>
 <script defer src="/forecast-summary.js?v=6"></script>
@@ -1706,14 +1708,18 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outlin
     </div>
   </div>
 </section>
+<div class="power-pair">
 <section id="stationPower" aria-labelledby="stationPowerTitle" class="panel-card section-card maintenance-card layout-power current-power power-module">
   <header class="section-header station-power-header">
     <div class="station-power-title">
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="7" width="17" height="13" rx="2"/><path d="M8 7V4h8v3M12 11l-2 4h4l-2 3"/></svg>
-      <div><h2 id="stationPowerTitle" class="section-title">Weather Station Power</h2><p class="station-power-subtitle">Weather logger · power management</p></div>
+      <div><h2 id="stationPowerTitle" class="section-title">Weather Station Power</h2><p class="station-power-subtitle">Logger and sensors</p></div>
     </div>
-    <span class="power-trend-label" id="powerTrendLabel">24-hour trends</span>
+    <div class="solar-state"><span id="stationSupplyState" class="solar-badge" role="status">WAITING</span><span class="solar-observed" id="stationSupplyAge"></span></div>
   </header>
+  <div class="pc-overview"></div>
+  <details class="pc-diagnostics">
+    <summary>Readings and detailed history</summary>
   <div class="metric-list" aria-label="Weather station power readings">
     <div class="metric-row" data-power="battery"><span class="metric-label"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="12" rx="2"/><path d="M8 7V4h8v3M9 13h6"/></svg>Battery</span><span class="metric-value" id="batteryVal">--</span></div>
     <div class="metric-row" data-power="panel"><span class="metric-label"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2m-13-7 2 2m10 10 2 2"/></svg>Solar panel</span><span class="metric-value" id="solarPanelVal">--</span></div>
@@ -1730,15 +1736,20 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outlin
     </div>
     <p id="stationPowerGraphNote" class="station-power-chart-note">Waiting for station history · Voltage left, current right</p>
   </div>
+  <p class="pc-method">Charge and load are integrated from paired interval averages. Battery voltage uses recorded observations. The detailed chart shows interval minima for battery voltage. The red marker is 12.5 V.</p>
+  </details>
 </section>
 <section id="yardPower" class="panel-card section-card yard-power-card power-module" aria-labelledby="yardPowerTitle" hidden>
   <header class="yard-power-header">
     <div class="yard-power-title">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m13 2-3 8h6l-5 12 1-9H7l6-11Z"/></svg>
-      <div><h2 id="yardPowerTitle" class="section-title">Yard Power</h2><p class="yard-power-subtitle">Off-grid solar · Tank pump &amp; yard lighting</p></div>
+      <div><h2 id="yardPowerTitle" class="section-title">Yard Power</h2><p class="yard-power-subtitle">Tank pump and yard lighting</p></div>
     </div>
     <div class="yard-power-state"><span class="yard-power-status" id="yardPowerStatus" data-state="waiting" role="status">WAITING</span><span class="yard-power-age" id="yardPowerAge">No reading</span></div>
   </header>
+  <div class="pc-overview"></div>
+  <details class="pc-diagnostics">
+    <summary>Readings and detailed history</summary>
   <div class="yard-power-grid" aria-label="Yard Power measurements">
     <div class="yard-power-metric" data-yard-metric="battery"><span class="yard-power-label"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="12" rx="2"/><path d="M8 7V4h8v3m-7 6h6"/></svg>Battery voltage</span><div class="yard-power-reading"><strong id="yardBatteryV">–</strong><small>V</small></div></div>
     <div class="yard-power-metric" data-yard-metric="panel"><span class="yard-power-label"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2m-13-7 2 2m10 10 2 2m0-14-2 2M7 17l-2 2"/></svg>PV voltage</span><div class="yard-power-reading"><strong id="yardPvV">–</strong><small>V</small></div></div>
@@ -1749,13 +1760,16 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outlin
   </div>
   <p class="yard-power-summary" id="yardPowerSummary">Awaiting telemetry.</p>
   <div class="yard-power-history">
-    <div class="yard-power-history-header"><h3>History</h3><div class="yard-power-range" role="group" aria-label="Yard power history range"><button type="button" data-yard-range="12h" aria-pressed="true">12h</button><button type="button" data-yard-range="24h" aria-pressed="false">24h</button><button type="button" data-yard-range="7d" aria-pressed="false">7d</button><button type="button" data-yard-range="30d" aria-pressed="false">30d</button></div></div>
+    <div class="yard-power-history-header"><h3>History</h3><div class="yard-power-range" role="group" aria-label="Yard power history range"><button type="button" data-yard-range="12h" aria-pressed="false">12h</button><button type="button" data-yard-range="24h" aria-pressed="true">24h</button><button type="button" data-yard-range="7d" aria-pressed="false">7d</button><button type="button" data-yard-range="30d" aria-pressed="false">30d</button></div></div>
     <p id="yardPowerHistoryDetail" class="yard-power-history-detail">Waiting for historical data.</p>
     <div id="yardPowerChart" class="yard-power-chart"></div>
     <div class="yard-power-legend"><span class="yard-legend-battery">Battery · V</span><span class="yard-legend-panel">PV · V</span><span class="yard-legend-solar">Solar · W</span><span class="yard-legend-load">Load · W</span></div>
     <details class="yard-power-method"><summary>About these readings</summary><p>Battery is green from 12.9 V and amber below. Below 13.8 V, green means charging exceeds the measured load. Red means the measured load has exceeded charging for five minutes in daylight. Overnight draw is neutral. Controller load excludes any inverter connected directly to the battery. Historical gaps are not interpolated. Data is informational only.</p></details>
   </div>
+  <p class="pc-method">The balance uses charging output less controller load. When output is unavailable, the estimate uses battery voltage × charging current. Day totals use paired observations only.</p>
+  </details>
 </section>
+</div>
 <footer class="app-footer">
 <a class="footer-signout" href="/help.html">Add to Home Screen</a>
 <a class="footer-signout" href="/terminal.html">Station terminal</a>
@@ -1959,10 +1973,8 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outlin
       const batteryColor = batteryVoltageVal < 12.5 ? 'var(--battery-bad)' : 'var(--battery-good)';
       put('batteryVal', batteryVoltageVal, 1, ' V', batteryColor);
       put('loadVal', loadCurrent);
-      // Below-battery panel voltage retains the established night convention.
-      const panel = document.getElementById('solarPanelVal');
+      // CH23 is measured panel voltage, even while charging is inactive.
       put('solarPanelVal', rawSolarVoltage, 1, ' V');
-      if (valid(rawSolarVoltage)) panel.textContent = valid(batteryVoltageVal) && rawSolarVoltage < batteryVoltageVal ? '🌙 0.0 V' : '☀️ ' + rawSolarVoltage.toFixed(1) + ' V';
       const chargeColor = window.MooreCharge?.color({
         source: 'station', battery: batteryVoltageVal, charge: chargeCurrent, load: loadCurrent,
         daylight: valid(solarRad) && solarRad > 0, observedAt: reading.observedAt

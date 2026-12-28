@@ -109,6 +109,10 @@ test('read-only worker serves the same data while recording continues; disabled 
     insert(store, 'mem3', '09:20:00', { '4': 18 });
     const second = await api.query({ ...request, end: end + 60000 });
     assert.equal(second.series[0].points[1].value, 18);
+    assert.equal(Object.hasOwn(second, 'stationBattery'), false);
+    insert(store, 'r3', '09:59:17', { '21': 13.2, '23': 15.6 });
+    const current = await api.query(normalizeRequest({ view: 'current' }, true, end));
+    assert.deepEqual(current.stationBattery, [{ t: end - 43000, value: 13.2 }]);
     const unavailable = createHistoryApi({ filename: '', isReady: () => false, logger: { warn() {} } });
     await assert.rejects(unavailable.query(request), /unavailable/);
   } finally { api.close(); store.close(); await new Promise(resolve => setTimeout(resolve, 100)); }
@@ -120,10 +124,36 @@ test('Current previews cover twenty-four hours across station metrics while Dail
   insert(store, 'mem2', '10:00:00');
   const reader = new HistoryReader(store.db);
   const current = reader.query(normalizeRequest({ view: 'current' }, true, end));
+  assert.deepEqual(current.stationBattery, []);
   assert.ok(current.series.length > 10);
   assert.ok(current.series.every(s => s.end - s.start === 24 * 3600000));
   assert.equal(current.series.find(s => s.metric.id === 'air').points.length, 144);
   assert.equal(current.series.find(s => s.metric.id === 'globe').points.length, 24);
   const daily = reader.query(normalizeRequest({ view: 'daily' }, true, end));
+  assert.equal(Object.hasOwn(daily, 'stationBattery'), false);
   assert.ok(daily.series.every(s => s.end - s.start === 720 * 3600000));
+});
+
+test('Current includes only measured, unambiguous R3 battery volts at their exact times in the last day', t => {
+  const store = fixture(t);
+  const policy = structuredClone(require('../config/data-quality.json'));
+  policy.sensorLimits.push({ sensorKey: '21', minimum: 0, maximum: 30, note: 'Test voltage exclusion' });
+  store.setQualityPolicy(policy);
+  const yesterday = '2026/08/20';
+  insert(store, 'r3', '10:00:00', { '21': 14.9 }, yesterday);
+  const before = insert(store, 'r3', '10:00:01', { '21': 13.1, '23': 14.0 }, yesterday);
+  const after = insert(store, 'r3', '10:00:00', { '21': 13.7 });
+  const estimated = insert(store, 'r3', '09:50:00', { '21': 13.4 });
+  store.db.prepare('INSERT INTO record_estimates VALUES(?,?,?,?,?,?)')
+    .run(estimated, before, after, 'linear', 'test', new Date().toISOString());
+  insert(store, 'r3', '09:51:00', { '21': 13.6 });
+  insert(store, 'r3', '09:51:00', { '21': 13.5 });
+  insert(store, 'r3', '09:52:00', { '21': '' });
+  insert(store, 'r3', '09:53:00', { '21': 999 });
+  insert(store, 'r3', '09:54:00', { '21': -1 });
+  insert(store, 'r3', '10:00:01', { '21': 14.8 });
+  insert(store, 'mem2', '10:00:00', { '21': 12.7 });
+  const data = new HistoryReader(store.db).query(normalizeRequest({ view: 'current' }, true, end));
+  assert.deepEqual(data.stationBattery, [{ t: end - 86400000 + 1000, value: 13.1 }, { t: end, value: 13.7 }]);
+  assert.equal(data.series.find(s => s.metric.id === 'battery').latest.value, 12.7);
 });

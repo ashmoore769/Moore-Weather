@@ -45,7 +45,7 @@
   const controls = [...card.querySelectorAll('[data-yard-range]')];
   const TIMEOUT_MS = 10000;
   let current = null;
-  let range = '12h';
+  let range = '24h';
   let latestHistory = null;
   let historyPoints = [], historyRange = range, historyEnd = Date.now();
   let renderedWidth = 0;
@@ -92,7 +92,7 @@
     const maxW = Math.max(10, Math.ceil(Math.max(0, ...watts) / 10) * 10);
     const minW = 0;
     const shortWindow = duration <= durations['24h'];
-    const gap = shortWindow ? 4 * 60000 : historyRange === '7d' ? 25 * 60000 : 75 * 60000;
+    const gap = shortWindow ? 90000 : historyRange === '7d' ? 25 * 60000 : 75 * 60000;
     const xAt = time => left + (time - start) / (end - start) * (right - left);
     const yAt = (value, min, max) => bottom - (value - min) / Math.max(.1, max - min) * (bottom - top);
     let svg = '';
@@ -164,7 +164,8 @@
     const diff = Date.now() - observed;
     const fresh = serverStatus === 'fresh' && diff >= 0 && diff <= 180000;
     const state = serverStatus === 'unavailable' ? 'unavailable' : !current ? 'waiting' : fresh ? 'fresh' : 'stale';
-    for (const [id, reading] of Object.entries(readingPresentation(current, fresh))) {
+    const readings = readingPresentation(current, fresh);
+    for (const [id, reading] of Object.entries(readings)) {
       const target = element(id);
       if (!target) continue;
       target.textContent = reading.text;
@@ -177,9 +178,10 @@
     const ageMin = Math.floor(diff / 60000);
     const stamp = current ? clock(current.observedAt) : '–';
     age.textContent = fresh ? (ageMin < 1 ? 'Just updated' : ageMin + ' min ago')
-      : current ? 'Last reading ' + stamp : '–';
+      : current ? (state === 'unavailable' ? 'Offline' : 'Stale') + ' · Last reading ' + stamp : 'Waiting';
     age.title = current ? 'Observed ' + stamp : '';
     summary.hidden = true;
+    window.MoorePowerCards?.yardReading(current, state, readings.yardChargeA.color);
     report('yard', state === 'unavailable' ? 'Yard Power could not refresh.' :
       state === 'stale' ? 'Yard Power has no fresh readings. Last observation ' + stamp + '.' : '');
   }
@@ -217,6 +219,19 @@
     }
   }
 
+  // Keep the overview on full-resolution 24 h data regardless of the diagnostic range.
+  async function refreshDay() {
+    if (enabled !== true || range === '24h') return;
+    try {
+      const day = await getJson('/api/yard-power?range=24h');
+      if (enabled !== true || range === '24h') return;
+      if (!Array.isArray(day?.history)) throw Error('Missing day history');
+      window.MoorePowerCards?.yardHistory(day.history);
+    } catch {
+      if (range !== '24h') window.MoorePowerCards?.yardHistory(null);
+    }
+  }
+
   async function refreshHistory() {
     if (enabled !== true) return;
     const requestedRange = range;
@@ -225,6 +240,7 @@
       if (!payload || payload.enabled !== true || requestedRange !== range || enabled !== true) return;
       if (!Array.isArray(payload.history)) throw Error('Invalid yard history');
       latestHistory = payload.history;
+      if (requestedRange === '24h') window.MoorePowerCards?.yardHistory(latestHistory);
       historyRange = requestedRange; historyEnd = Date.now();
       const bounds = { start: historyEnd - durations[historyRange], end: historyEnd };
       historyPoints = latestHistory
@@ -239,6 +255,7 @@
       report('yard-history', '');
     } catch {
       if (requestedRange !== range || enabled !== true) return;
+      if (requestedRange === '24h') window.MoorePowerCards?.yardHistory(null);
       if (latestHistory && requestedRange !== historyRange) {
         range = historyRange;
         controls.forEach(control => control.setAttribute('aria-pressed', String(control.dataset.yardRange === range)));
@@ -260,9 +277,13 @@
   async function begin() {
     await refreshCurrent();
     await refreshHistory();
-    setInterval(() => { void refreshCurrent(); }, 60000);
+    setInterval(async () => {
+      const before = enabled;
+      await refreshCurrent();
+      if (before !== true && enabled === true) { void refreshHistory(); void refreshDay(); }
+    }, 60000);
     setInterval(() => { paint(); }, 15000);
-    setInterval(() => { void refreshHistory(); }, 300000);
+    setInterval(() => { void refreshHistory(); void refreshDay(); }, 300000);
   }
   if (typeof ResizeObserver === 'function') {
     new ResizeObserver(() => {

@@ -231,7 +231,7 @@ test('a faulty globe or soil sensor never freezes healthy Current readings or cr
   assert.notEqual(b.node('feelsLikeVal').textContent, '--');
   assert.equal(b.node('pressureVal').textContent, '998.1');
   assert.match(html, /id="pressureValUnit"[^>]*>\s*hPa<\//);
-  assert.equal(b.node('solarPanelVal').textContent, '🌙 0.0 V');
+  assert.equal(b.node('solarPanelVal').textContent, '10.0 V', 'panel voltage below battery voltage stays measured');
   assert.equal(b.node('statusBadge').dataset.state, 'partial');
   assert.equal(b.node('statusBadge').textContent, 'RECORDED');
   assert.match(b.faults.get('sensors'), /Black Globe/);
