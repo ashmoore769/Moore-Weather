@@ -48,13 +48,20 @@ html[data-theme="dark"] .weather-extra {
   .weather-extra > .current-reading-value { grid-column:1; }
   .weather-extra .extra-graphic { grid-row:1 / 3; width:76px; }
 }
-/* Rain and vapour play only two brief passes on a change. */
+/* Rain plays two passes on a change. Positive evaporation continues to rise. */
 @media (prefers-reduced-motion:no-preference) {
   .extra-graphic .rain-drop { animation:extra-rain 1.1s ease-in 2; }
   .extra-graphic .rain-drop:nth-child(2) { animation-delay:.2s; }
   .extra-graphic .rain-drop:nth-child(3) { animation-delay:.45s; }
-  .extra-graphic .pan-vapour { animation:extra-rise 1.6s ease-in-out 2; }
-  .extra-graphic .pan-vapour:nth-child(2) { animation-delay:.3s; }
+  /* A single stroke emerges at the surface and dissolves at the tip.
+     Stagger the paths from the first frame, even when the rate changes. */
+  .extra-graphic .pan-vapour {
+    stroke-dasharray:75 125;
+    animation:extra-rise var(--vapour-period) linear infinite;
+    animation-delay:calc(var(--vapour-period) * -.16);
+  }
+  .extra-graphic .pan-vapour:nth-child(2) { animation-delay:calc(var(--vapour-period) * -.49); }
+  .extra-graphic .pan-vapour:nth-child(3) { animation-delay:calc(var(--vapour-period) * -.83); }
 }
 @keyframes extra-rain {
   0%,100% { opacity:1; transform:translateY(0); }
@@ -62,8 +69,12 @@ html[data-theme="dark"] .weather-extra {
   56% { opacity:.35; transform:translateY(-1px); }
 }
 @keyframes extra-rise {
-  0%,100% { opacity:1; transform:translateY(0); }
-  55% { opacity:.62; transform:translateY(-3px); }
+  /* Travel from one stroke before the 100-unit path to its tip.
+     Add one dash period (200) to keep offsets positive in WebKit. */
+  0% { stroke-dashoffset:275; opacity:0; }
+  18%,48% { opacity:1; }
+  73% { opacity:.7; }
+  100% { stroke-dashoffset:100; opacity:0; }
 }
 /* The speed dial pairs with the compass in the next card, at the same size. */
 .weather-extra #anemometer { --extra-gold:#ffcc76; margin-block:-4px; }

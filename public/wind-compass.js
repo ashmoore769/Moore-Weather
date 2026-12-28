@@ -5,11 +5,13 @@
   'use strict';
   const fixed = n => Number(n.toFixed(2));
 
-  // Only the vane drifts. Keep its main rhythm at about three swings a
-  // minute, even in strong wind. The lighter strokes show changes in speed.
+  // Vary the timing, not the excursion. Each cycle reaches both limits
+  // without looking like a metronome or drifting off the measured course.
+  const sweep = 5, period = 4;
   function sway(seconds) {
     const phase = 2 * Math.PI * seconds;
-    return 3.6 * Math.sin(phase / 18) + 1.4 * Math.sin(phase / 12.3);
+    const variation = .48 * Math.sin(phase / 11) + .20 * Math.sin(phase / 6.7);
+    return sweep * Math.sin(phase / period + variation);
   }
 
   // A small follow-through as the bearing finishes its 0.6 s transition.
@@ -19,7 +21,7 @@
     const base = sway(seconds);
     const kick = Math.max(-2.5, Math.min(2.5, shift * .055));
     const response = Math.sin(Math.PI * sinceShift / 1.2) * Math.exp(-3 * Math.max(0, sinceShift - .6));
-    return base + (1 - Math.abs(base) / 5) * kick * response;
+    return base + (1 - Math.abs(base) / sweep) * kick * response;
   }
 
   // A north wind travels down the face before the shared bearing rotation.
@@ -56,7 +58,7 @@
         const ease = -Math.expm1(-seconds);
         pace += (speed - pace) * -Math.expm1(-dt);
         distance += dt * driftRate(pace);
-        const degrees = ease * offset(seconds, shift, seconds - changed);
+        const degrees = offset(seconds, shift, seconds - changed);
         vane.style.transform = 'rotate(' + fixed(degrees) + 'deg)';
         streaks(distance, pace).forEach(({d, opacity}, i) => {
           if (d) paths[i].setAttribute('d', d);

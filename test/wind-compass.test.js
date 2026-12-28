@@ -84,11 +84,17 @@ test('the downwind arc and streaks use the measured bearing, including across no
   assert.equal(nodes.windLong.textContent, 'From SE to NW');
 });
 
-test('vane stays within five degrees with three to four main swings per minute', () => {
-  let cycles = 0, old = 0, peak = 0, low = 0;
-  for (let i = 1; i <= 6000; i++) {
-    const t = i / 10, angle = motion.sway(t);
-    if (old <= 0 && angle > 0) cycles++;
+test('every swing reaches both five-degree limits at a varied pace averaging fifteen per minute', () => {
+  let old = 0, peak = 0, low = 0, last = 0;
+  const periods = [];
+  for (let i = 1; i <= 18000; i++) {
+    const t = i / 30, angle = motion.sway(t);
+    if (old <= 0 && angle > 0 && i > 1) {
+      assert.ok(peak > 4.99 && low < -4.99);
+      periods.push(t - last);
+      last = t;
+      peak = low = 0;
+    }
     old = angle;
     peak = Math.max(peak, angle);
     low = Math.min(low, angle);
@@ -96,8 +102,9 @@ test('vane stays within five degrees with three to four main swings per minute',
       assert.ok(Math.abs(motion.offset(t, shift, t % 3)) <= 5);
     }
   }
-  assert.ok(cycles >= 30 && cycles <= 40);
-  assert.ok(peak > 4.8 && low < -4.8);
+  assert.ok(periods.length >= 149 && periods.length <= 150);
+  assert.ok(periods.every(p => p > 3 && p < 5.5));
+  assert.ok(Math.max(...periods) - Math.min(...periods) > 1);
   assert.ok(motion.offset(0, 90, .6) > 0);
   assert.ok(motion.offset(0, -90, .6) < 0);
   assert.ok(Math.abs(motion.offset(0, 180, 4)) < .001);

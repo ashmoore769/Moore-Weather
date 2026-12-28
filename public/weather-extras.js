@@ -289,11 +289,16 @@
         '<path d="M56 2v3m0 24v3M41 17h3m24 0h3M45 6l3 3m16 16 3 3M45 28l3-3M64 9l3-3" stroke="var(--extra-gold)" stroke-width="2.8" stroke-linecap="round"/></g>';
     }
     if (rate > 0) {
-      const height = 9 + 24 * (rate / (rate + .4));
-      for (const x of [34,56,78]) {
+      // Keep even a faint wisp above the rim, and the tallest clear of the sky.
+      // Normalised path lengths let the three curls share one rise time.
+      const intensity = rate / (rate + .4);
+      const height = 14 + 19 * intensity, period = fixed(4.4 - 2.4 * intensity);
+      vapour = `<g style="--vapour-period:${period}s" stroke="var(--extra-gold)" stroke-width="3.4" stroke-linecap="round" fill="none">`;
+      for (const [x, bend] of [[34,-9], [56,10], [78,-9]]) {
         const h = height * (x === 56 ? 1 : .8);
-        vapour += `<path class="pan-vapour" d="M${x} 72c-10 ${fixed(-h*.4)} 10 ${fixed(-h*.6)} 0 ${fixed(-h)}"/>`;
+        vapour += `<path class="pan-vapour" pathLength="100" d="M${x} 71c${bend} ${fixed(-h*.4)} ${-bend} ${fixed(-h*.6)} 0 ${fixed(-h)}"/>`;
       }
+      vapour += '</g>';
     }
     const svg = `<defs>
       <linearGradient id="panSteel"><stop stop-color="#7290a4"/><stop offset=".25" stop-color="#d6e5ec"/><stop offset=".65" stop-color="#809daf"/><stop offset="1" stop-color="#466981"/></linearGradient>
@@ -302,7 +307,7 @@
     <path d="M7 70L12 84C18 98 94 98 100 84L105 70Z" fill="url(#panSteel)"/>
     <ellipse cx="56" cy="70" rx="49" ry="11.5" fill="url(#panWater)" stroke="url(#panSteel)" stroke-width="4"/>
     <path d="M19 70q10 4 23 4m26 0q12 0 24-4" fill="none" stroke="#c6f7ff" stroke-width="2" stroke-linecap="round"/>
-    <g stroke="var(--extra-gold)" stroke-width="3.4" stroke-linecap="round" fill="none">${vapour}</g>`;
+    ${vapour}`;
     return {svg, note: rate > 0 ? 'Longer vapour lines indicate higher estimated evaporation.' : ''};
   }
 

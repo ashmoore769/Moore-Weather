@@ -130,6 +130,34 @@
 }
 .reading-dial svg { width:100%; height:auto; display:block; }
 .reading-dial[data-muted] { opacity:.45; }
+/* The nested SVG groups put each pivot at its own local origin. */
+@media (prefers-reduced-motion:no-preference) {
+  .reading-dial .rh-wave {
+    transform-origin:0 0;
+    animation:rh-slosh 3.8s ease-in-out infinite;
+  }
+  .reading-dial .rh-wave:first-child {
+    animation-duration:5.3s;
+    animation-delay:-2.1s;
+    animation-direction:reverse;
+  }
+  .reading-dial .sun-ray {
+    transform-origin:0 0;
+    animation:sun-shimmer 3.2s ease-in-out infinite;
+  }
+  .sunlight g:nth-child(2n) > .sun-ray { animation-delay:-1.5s; }
+  .sunlight g:nth-child(3n) > .sun-ray { animation-delay:-.8s; }
+  .sunlight g:nth-child(5) > .sun-ray { animation-delay:-2.4s; }
+  #weatherData [data-motion-paused] :is(.rh-wave,.sun-ray,.pan-vapour) { animation-play-state:paused; }
+}
+@keyframes rh-slosh {
+  0%,100% { transform:rotate(calc(-1 * var(--rh-tilt))); }
+  50% { transform:rotate(var(--rh-tilt)); }
+}
+@keyframes sun-shimmer {
+  0%,100% { opacity:.53; transform:scaleY(.9); }
+  50% { opacity:1; transform:translateY(-2px); }
+}
 .dew-track {
   width:clamp(56px,44cqi,74px); display:grid; gap:5px; align-content:center;
   min-height:41px; font-size:10px; font-weight:650; white-space:nowrap;

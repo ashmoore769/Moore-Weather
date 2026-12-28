@@ -260,11 +260,27 @@ test('the pan keeps signed estimates, including evaporation after sunset', () =>
   assert.doesNotMatch(extras.pan(null, true).svg, /pan-sun|pan-moon|pan-vapour/);
 });
 
+test('higher positive evaporation gives longer, faster wisps, clear of the sun and moon', () => {
+  let lastHeight = 0, lastPeriod = Infinity;
+  for (const rate of [.001, .1, .4, 1, 3, 1000]) {
+    const {svg} = extras.pan(rate, false);
+    const period = Number(svg.match(/--vapour-period:([\d.]+)s/)[1]);
+    assert.ok(period < lastPeriod && period >= 2);
+    const wisps = [...svg.matchAll(/class="pan-vapour" pathLength="100" d="M\d+ (\d+)c[^"]+? -([\d.]+)"/g)];
+    assert.equal(wisps.length, 3);
+    for (const [, base, height] of wisps) assert.ok(base - height >= 38 && base - height < 60);
+    assert.ok(Number(wisps[1][2]) > lastHeight);
+    lastPeriod = period;
+    lastHeight = Number(wisps[1][2]);
+  }
+});
+
 test('the extras preserve graph controls and clear all active marks on failure or expiry', t => {
   t.mock.method(Date, 'now', () => now);
   const cards = {}, events = {}, ready = [], timers = new Map();
   function element() {
-    return { children:[], attrs:{}, dataset:{}, classList:{add() {}},
+    return { children:[], attrs:{}, dataset:{}, classList:{add() {}}, draws:0,
+      set innerHTML(value) {this.html = value; this.draws++;}, get innerHTML() {return this.html;},
       getAttribute(k) {return this.attrs[k];}, setAttribute(k,v) {this.attrs[k] = v;},
       toggleAttribute(k,on) {this.attrs[k] = on;}, append(...nodes) {this.children.push(...nodes);},
       replaceChildren(...nodes) {this.children = nodes;} };
@@ -292,6 +308,10 @@ test('the extras preserve graph controls and clear all active marks on failure o
   assert.match(wind.innerHTML, /gust-marker/);
   assert.match(rain.innerHTML, /rain-drop/);
   assert.match(pan.innerHTML, /pan-vapour/);
+  const draws = pan.draws;
+  update({reading:row});
+  events['moore-weather-forecast']({detail:null});
+  assert.equal(pan.draws, draws, 'unchanged readings keep the current animation phase');
   const [volume, area] = cards.evapRateVal.detail.children;
   assert.equal(volume.textContent, '2.10 L/h');
   assert.equal(cards.evapRateVal.detail.attrs['aria-label'], 'Estimated 2.10 L/h per 10 square metres');

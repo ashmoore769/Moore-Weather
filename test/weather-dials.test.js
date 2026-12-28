@@ -76,7 +76,9 @@ function mountDials(t) {
   const byId = {};
   function element() {
     return {
-      children: [], classList: { add() {} },
+      children: [], classList: { add() {} }, draws: 0,
+      get innerHTML() { return this.markup; },
+      set innerHTML(content) { this.markup = content; this.draws++; },
       append(...nodes) { this.children.push(...nodes); },
       querySelector() { return null; },
       setAttribute() {},
@@ -148,6 +150,70 @@ test('irradiance, not time of day, sets the daytime position and the same arch s
   assert.equal(read(0, forecast(sunrise)), '10.00 54.00');
   assert.match(dial.innerHTML, /stop-color="#ffe7ab"/);
   assert.doesNotMatch(dial.innerHTML, /solar-moon|#b7dafe/);
+});
+
+test('the waves pivot at the measured humidity and settle at both ends of the scale', t => {
+  const { dials, humidity: [, dial] } = mountDials(t);
+  function read(value, fresh = true) {
+    dials.update([0, 0, value], [], noon, fresh, null);
+    return dial.innerHTML;
+  }
+  for (const value of [.1, 5, 23.6, 50, 91, 99.9]) {
+    const svg = read(value);
+    assert.equal((svg.match(/class="rh-wave"/g) || []).length, 2);
+    assert.ok(svg.includes('translate(48 ' + (75 - .71 * value).toFixed(2) + ')'));
+    assert.match(svg, /clip-path="url\(#rh-mask\)"/);
+    const tilt = Number(svg.match(/--rh-tilt:([\d.]+)deg/)[1]);
+    assert.ok(tilt > 0 && tilt <= 9);
+    if (value < 10 || value > 90) assert.ok(tilt < 9);
+  }
+  assert.doesNotMatch(read(100), /rh-wave/);
+  assert.match(read(100), /fill="url\(#rh-water\)"/);
+  for (const svg of [read(0), read(null), read(101), read(50, false)]) {
+    assert.doesNotMatch(svg, /rh-wave|url\(#rh-water\)|NaN/);
+  }
+});
+
+test('sunlight gets longer and brighter with irradiance and clears at night, zero and expiry', t => {
+  const { dials, solar: [, dial] } = mountDials(t);
+  function read(value, fresh = true, times = forecast(Date.now())) {
+    dials.update([0, 0, 45, 26, 0, value], [], Date.now(), fresh, times);
+    return dial.innerHTML;
+  }
+  let lastOpacity = 0, lastLength = 0;
+  for (const value of [1, 80, 400, 820, 1100, 1500]) {
+    const svg = read(value);
+    const opacity = Number(svg.match(/class="sunlight"[^>]+opacity="([\d.]+)"/)[1]);
+    const rays = [...svg.matchAll(/class="sun-ray" d="M0 -([\d.]+)V-([\d.]+)"/g)];
+    assert.equal(rays.length, 7);
+    const length = rays[0][2] - rays[0][1];
+    assert.ok(opacity > lastOpacity && opacity <= 1 && length > lastLength);
+    lastOpacity = opacity;
+    lastLength = length;
+  }
+  assert.equal(read(1600), read(1500));
+  assert.match(read(820, true, null), /sun-ray/);
+  for (const svg of [read(0), read(null), read(2200), read(820, false)]) {
+    assert.doesNotMatch(svg, /sun-ray|sunlight|NaN/);
+  }
+  Date.now.mock.mockImplementation(() => noon + 7 * hour);
+  assert.match(read(3), /solar-moon/);
+  assert.doesNotMatch(read(3), /sun-ray|sunlight/);
+});
+
+test('history and forecast refreshes leave uninterrupted motion on unchanged dials', t => {
+  const { dials, humidity, solar } = mountDials(t);
+  const values = [0, 0, 50, 26, 0, 820];
+  dials.update(values, [], noon, true, null);
+  dials.update(values, [history('humidity')], noon, true, forecast(noon));
+  assert.equal(humidity[0].textContent, '−18.0 pts in 3 h');
+  assert.equal(solar[0].textContent, '6h 0m to sunset');
+  assert.equal(humidity[1].draws, 1);
+  assert.equal(solar[1].draws, 1);
+  values[5] = 120;
+  dials.update(values, [], noon, true, null);
+  assert.equal(humidity[1].draws, 1);
+  assert.equal(solar[1].draws, 2);
 });
 
 test('mounted dials clear stale markers and distinguish zero readings from unavailable ones', t => {

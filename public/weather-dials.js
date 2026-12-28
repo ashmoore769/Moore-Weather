@@ -64,13 +64,25 @@
 
   function drop(rh) {
     const outline = 'M48 4 C41 17 21 34 21 49 A27 26 0 1 0 75 49 C75 34 55 17 48 4Z';
-    const level = 75 - .71 * rh;
+    let water = '';
+    if (rh === 100) water = '<path d="' + outline + '" fill="url(#rh-water)"/>';
+    else if (rh > 0) {
+      // The two surfaces pivot at the exact reading. Taper the slosh near
+      // empty and full so the meniscus stays inside the ends of the scale.
+      const level = (75 - .71 * rh).toFixed(2);
+      const strength = Math.min(1, rh / 10, (100 - rh) / 10);
+      const bend = (3.6 * strength).toFixed(2);
+      water = `<g transform="translate(48 ${level})" style="--rh-tilt:${(9 * strength).toFixed(2)}deg">
+        <path class="rh-wave" fill="#75c5fc" opacity=".56" d="M-44 0Q-22 ${bend} 0 0T44 0V85H-44Z"/>
+        <path class="rh-wave" fill="url(#rh-water)" stroke="#c8f4ff" stroke-width="1.6" d="M-44 0Q-22 -${bend} 0 0T44 0V85H-44Z"/>
+      </g>`;
+    }
     return '<defs><clipPath id="rh-mask"><path d="' + outline + '"/></clipPath>' +
-      '<linearGradient id="rh-water" x2="0" y2="1"><stop stop-color="#a3ddff"/><stop offset="1" stop-color="#587cca"/></linearGradient></defs>' +
-      '<path d="' + outline + '" stroke="#87b5e3" stroke-width="2" fill="#83b5e229"/>' +
-      '<g clip-path="url(#rh-mask)">' +
-      (rh === null || rh === 0 ? '' : '<path fill="url(#rh-water)" d="M16 ' + level + 'q14 -4 32 0t32 0v80h-64Z"/>') +
-      '<path d="M20 57h11 M21 40h14 M20 22h19" stroke="#d5eaff" stroke-width="2" opacity=".85"/></g>';
+      '<linearGradient id="rh-water" x2="0" y2="1"><stop stop-color="#87d9ff"/><stop offset=".48" stop-color="#498cd5"/><stop offset="1" stop-color="#425ba4"/></linearGradient></defs>' +
+      '<path d="' + outline + '" fill="#83b5e229"/>' +
+      '<g clip-path="url(#rh-mask)">' + water +
+      '<path d="M20 57h11 M21 40h14 M20 22h19" stroke="#e5f5ff" stroke-width="2" opacity=".92"/></g>' +
+      '<path d="' + outline + '" stroke="#87b5e3" stroke-width="2" fill="none"/>';
   }
 
   // Fixed display ranges, independent of sensor screening or chart zoom.
@@ -105,6 +117,28 @@
     return svg + endpoints(pressureScale);
   }
 
+  // A fixed horizon under the scale. Brighter sunlight extends the rays
+  // and lights up more of the sky, leaving the marker on its measured arc.
+  function sunlight(radiation) {
+    if (!(radiation > 0)) return '';
+    const light = Math.sqrt(fraction(radiation, radiationScale));
+    const radius = (5 + 4 * light).toFixed(2);
+    const start = (8 + 5 * light).toFixed(2);
+    const reach = (11 + 14 * light).toFixed(2);
+    let rays = '';
+    for (let i = -3; i <= 3; i++) {
+      rays += `<g transform="rotate(${i * 23})"><path class="sun-ray" d="M0 -${start}V-${reach}"/></g>`;
+    }
+    return `<defs><radialGradient id="sun-glow" cx=".5" cy="1" r="1">
+      <stop stop-color="#ffb733" stop-opacity=".68"/><stop offset="1" stop-color="#ffa63e" stop-opacity="0"/>
+      </radialGradient></defs>
+      <g class="sunlight" transform="translate(48 53)" opacity="${(.22 + .78 * light).toFixed(3)}">
+        <path d="M-32 0A32 32 0 0 1 32 0Z" fill="url(#sun-glow)"/>
+        <path d="M-${radius} 0A${radius} ${radius} 0 0 1 ${radius} 0Z" fill="#ffe49a"/>
+        <g fill="none" stroke="#ffcf68" stroke-width="2.9" stroke-linecap="round">${rays}</g>
+      </g>`;
+  }
+
   function sun(radiation, night) {
     const [left, crest, right] = night ? ['#739bd9', '#b7dafe', '#8c91d7'] : ['#eba878', '#ffe7ab', '#fa9967'];
     const arch = '<defs><linearGradient id="sun-path"><stop stop-color="' + left + '"/><stop offset=".5" stop-color="' +
@@ -122,7 +156,7 @@
     const moon = night ? '<g class="solar-moon" fill="var(--solar-night)">' +
       '<path d="M47 24A12 12 0 1 0 60 41A14 14 0 0 1 47 24Z"/>' +
       '<path d="M59 24l1.4 4 4 1.4-4 1.4-1.4 4-1.4-4-4-1.4 4-1.4Z"/></g>' : '';
-    return arch + moon + '<g class="solar-marker" transform="translate(' + x.toFixed(2) + ' ' + y.toFixed(2) + ')" fill="' + colour + '">' +
+    return arch + (night ? moon : sunlight(radiation)) + '<g class="solar-marker" transform="translate(' + x.toFixed(2) + ' ' + y.toFixed(2) + ')" fill="' + colour + '">' +
       '<circle r="12" opacity=".22"/><circle r="7" stroke="var(--surface)" stroke-width="1.6"/></g>';
   }
 
@@ -158,10 +192,16 @@
     const solar = instrument('solarRad', 'Solar radiation', radiationScale);
     const dew = instrument('dewPoint', 'Dew point and air temperature on the same scale');
     dew.graphic.classList.add('dew-track');
-    function paint({ detail, graphic }, caption, content, muted) {
+    function paint(dial, caption, content, muted) {
+      const { detail, graphic } = dial;
       detail.textContent = caption;
       graphic.toggleAttribute('data-muted', muted);
-      graphic.innerHTML = '<svg viewBox="0 0 96 80" focusable="false">' + content + '</svg>';
+      // Forecast and history updates can change just the caption. Keep
+      // the live SVG in place so those refreshes don't restart its motion.
+      if (content !== dial.previous) {
+        graphic.innerHTML = '<svg viewBox="0 0 96 80" focusable="false">' + content + '</svg>';
+        dial.previous = content;
+      }
     }
     function update(values, series, observed, fresh, forecast) {
       const [, , rh, air, , radiation, hpa] = values, point = values[19];

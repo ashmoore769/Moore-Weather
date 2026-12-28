@@ -642,6 +642,36 @@ async function windCompassMotion(page) {
     await page.evaluate(csv => updateWeatherData(csv), currentRecord());
   }
 }
+async function weatherDialMotion(page) {
+  // The offline forecast is unavailable. Positive irradiance supplies the
+  // daylight cue regardless of the hour at which this fixture is run.
+  const instruments = [
+    ['#humidityVal', '50.0', '.rh-wave'],
+    ['#solarRadVal', '820.0', '.sun-ray'],
+    ['#evapRateVal', '0.450', '#evapPan .pan-vapour']
+  ];
+  try {
+    await page.evaluate(csv => updateWeatherData(csv), currentRecord({2:50, 5:820, 16:.45}));
+    for (const [id, value, selector] of instruments) {
+      // Each dial can be paused while outside the phone viewport.
+      await page.locator('.current-reading-card').filter({has:page.locator(id)}).scrollIntoViewIfNeeded();
+      await page.emulateMedia({reducedMotion:'no-preference'});
+      await page.waitForFunction(css => [...document.querySelectorAll(css)].some(node =>
+        node.getAnimations().some(a => a.playState === 'running' && a.currentTime > 0 &&
+          a.effect.getTiming().iterations === Infinity)), selector, {timeout:5000});
+      assert.equal(await page.locator(id).textContent(), value);
+      await page.emulateMedia({reducedMotion:'reduce'});
+      await page.waitForFunction(css => {
+        const nodes = [...document.querySelectorAll(css)];
+        return nodes.length > 0 && nodes.every(node => getComputedStyle(node).animationName === 'none');
+      }, selector, {timeout:5000});
+      assert.equal(await page.locator(id).textContent(), value);
+    }
+  } finally {
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await page.evaluate(csv => updateWeatherData(csv), currentRecord());
+  }
+}
 async function replayLayout(page) {
   await page.locator('#replayCursor').waitFor({ state: 'attached' });
   const issues = await page.evaluate(() => {
@@ -1082,6 +1112,7 @@ async function failurePaths(page, browserName) {
               if (width === 393) {
                 await anemometerMotion(page);
                 await windCompassMotion(page);
+                await weatherDialMotion(page);
                 await page.locator('#tempVal').locator('xpath=ancestor::*[contains(@class,"temp-hero")]').press('Enter');
                 await historyReady(page, '10m', 24); assert.equal(requests.at(-1).metric, 'air');
                 await page.locator('.history-close').click();

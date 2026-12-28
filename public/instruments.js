@@ -203,6 +203,25 @@
   window.addEventListener('moore-weather-forecast', event => { forecast = event.detail; render(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
   document.addEventListener('DOMContentLoaded', () => {
+    // Observe the persistent dial containers, since a new sample may replace
+    // their SVG paths. Pausing CSS keeps the current phase when scrolling.
+    if (window.IntersectionObserver) {
+      const graphics = current.querySelectorAll('.reading-dial, #evapPan');
+      const visible = new Set();
+      const sync = () => {
+        for (const graphic of graphics) graphic.toggleAttribute('data-motion-paused', document.hidden || !visible.has(graphic));
+      };
+      const observer = new window.IntersectionObserver(entries => {
+        for (const {target, isIntersecting} of entries) {
+          if (isIntersecting) visible.add(target);
+          else visible.delete(target);
+        }
+        sync();
+      });
+      for (const graphic of graphics) observer.observe(graphic);
+      document.addEventListener('visibilitychange', sync);
+      sync();
+    }
     for (const id of ['airChange','globeChange','windFrom', ...(dials?.details || [])]) {
       const card = byId(id).closest('.history-card');
       if (card) card.setAttribute('aria-describedby', card.getAttribute('aria-describedby') + ' ' + id);
