@@ -31,13 +31,15 @@
 }
 @media (prefers-reduced-motion:no-preference) {
   .temperature-marker { transition:left .35s ease; }
-  #windNeedle { transition:transform .48s cubic-bezier(.22,.76,.26,1); }
+  #windCompass[data-turn] :is(#windNeedle, #windDrift) {
+    transition:transform .6s cubic-bezier(.22,.76,.26,1);
+  }
 }
 .bearing-body { position:relative; }
 #windCompass { display:block; width:82px; height:82px; color:var(--muted); position:absolute; right:0; top:-17px; pointer-events:none; }
 #windCompass text { letter-spacing:0; }
 #windCompass[data-inactive] { opacity:.55; }
-#windNeedle { transform-origin:44px 44px; }
+#windNeedle, #windVane, #windDrift { transform-origin:44px 44px; transform-box:view-box; }
 #windFrom { max-width:calc(100% - 84px); }
 @container (max-width:248px) {
   #windCompass { top:0; width:63px; height:63px; }
@@ -47,6 +49,7 @@
 }
 @container (max-width:208px) {
   #windCompass { width:54px; height:54px; top:5px; }
+  #windDrift { stroke-width:1.65; }
   #windFrom { max-width:calc(100% - 55px); font-size:10px; }
 }
 @container (max-width:159px) {

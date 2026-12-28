@@ -27,18 +27,26 @@
     });
   }
 
+  const dial = byId('windCompass'), needle = byId('windNeedle'), drift = byId('windDrift');
+  const animateWind = window.MooreWindCompass?.drive(window, document, dial, byId('windVane'), drift);
   // Rotate by the measured wind-from bearing. At 0° the SVG already points
   // south, with its tail in the north. Take the shortest path across north.
   function wind(degrees, speed, fresh) {
-    const dial = byId('windCompass'), needle = byId('windNeedle');
     const active = fresh && valid(degrees) && valid(speed) && speed > 0;
     dial.toggleAttribute('data-inactive', !active);
+    dial.toggleAttribute('data-turn', active && lastAngle !== undefined);
     needle.setAttribute('visibility', active ? 'visible' : 'hidden');
     if (active) {
       const previous = lastAngle ?? degrees;
       lastAngle = previous + ((degrees - previous) % 360 + 540) % 360 - 180;
-      needle.style.transform = 'rotate(' + lastAngle + 'deg)';
-    } else lastAngle = undefined;
+      // Keep the downwind arc and the flow on the measured course. Only
+      // the inner vane sways. Restart directly on the bearing after calm.
+      needle.style.transform = drift.style.transform = 'rotate(' + lastAngle + 'deg)';
+      animateWind?.(speed, lastAngle - previous);
+    } else {
+      lastAngle = undefined;
+      animateWind?.(0, 0);
+    }
     const status = !fresh ? 'Last reading' : speed === 0 ? 'Calm' : '—';
     const route = active ? getWindDirection(degrees) + ' to ' + getWindDirection(degrees + 180) : '';
     const sector = Math.round(degrees / 22.5) % 16;

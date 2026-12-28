@@ -66,3 +66,122 @@ test('calm, unavailable and stale readings clear the arrow and both route labels
     assert.equal(nodes.windFrom['aria-label'], expected);
   }
 });
+
+const motion = require('../public/wind-compass.js');
+
+test('the downwind arc and streaks use the measured bearing, including across north', () => {
+  const { read, nodes } = compass();
+  const html = readFileSync(require.resolve('../public/index.html'), 'utf8');
+  assert.match(html, /id="windNeedle"[^>]*>\s*<path d="M30 83\.6a42 42 0 0 0 28 0"[^>]*>\s*<g id="windVane">/);
+  for (const [from, angle] of [[0,0], [90,90], [135,135], [180,180], [270,270], [359,359], [1,361], [359,359]]) {
+    read(from);
+    assert.equal(nodes.windNeedle.style.transform, 'rotate(' + angle + 'deg)');
+    assert.equal(nodes.windDrift.style.transform, nodes.windNeedle.style.transform);
+  }
+  read(0, 0);
+  read(135);
+  assert.equal(nodes.windCompass['data-turn'], false);
+  assert.equal(nodes.windLong.textContent, 'From SE to NW');
+});
+
+test('vane stays within five degrees with three to four main swings per minute', () => {
+  let cycles = 0, old = 0, peak = 0, low = 0;
+  for (let i = 1; i <= 6000; i++) {
+    const t = i / 10, angle = motion.sway(t);
+    if (old <= 0 && angle > 0) cycles++;
+    old = angle;
+    peak = Math.max(peak, angle);
+    low = Math.min(low, angle);
+    for (const shift of [-180, -1, 0, 90, 180]) {
+      assert.ok(Math.abs(motion.offset(t, shift, t % 3)) <= 5);
+    }
+  }
+  assert.ok(cycles >= 30 && cycles <= 40);
+  assert.ok(peak > 4.8 && low < -4.8);
+  assert.ok(motion.offset(0, 90, .6) > 0);
+  assert.ok(motion.offset(0, -90, .6) < 0);
+  assert.ok(Math.abs(motion.offset(0, 180, 4)) < .001);
+});
+
+test('four subtle streaks cross downwind at a rate proportional to the wind', () => {
+  assert.equal(motion.driftRate(0), 0);
+  assert.equal(motion.driftRate(28), 2 * motion.driftRate(14));
+  assert.ok(Math.abs(motion.driftRate(43.2) - 84) < 1e-9);
+  for (const speed of [1, 14, 38, 90, 299]) {
+    for (let distance = 0; distance < 500; distance += 3) {
+      const paths = motion.streaks(distance, speed);
+      assert.equal(paths.length, 4);
+      for (const { d, opacity } of paths) {
+        assert.ok(opacity >= 0 && opacity <= .34);
+        if (!d) continue;
+        const [x, tail, head] = d.match(/-?[\d.]+/g).map(Number);
+        assert.ok(head >= tail);
+        assert.ok(Math.hypot(x - 44, tail - 44) < 40.1 && Math.hypot(x - 44, head - 44) < 40.1);
+      }
+    }
+  }
+});
+
+test('calm, missing data, hidden tabs and reduced motion stop all decorative motion', () => {
+  const vane = {style:{}};
+  const paths = Array.from({length:4}, () => ({setAttribute(k, v) { this[k] = v; }}));
+  let frame, visible, preference, visibility, now = 0;
+  const reduced = {matches:false, addEventListener(name, fn) { preference = fn; }};
+  const doc = {hidden:false, addEventListener(name, fn) { visibility = fn; }};
+  const win = {
+    requestAnimationFrame(fn) { assert.ok(!frame); frame = fn; return 1; },
+    cancelAnimationFrame() { frame = null; },
+    matchMedia:() => reduced,
+    IntersectionObserver:class {
+      constructor(fn) { visible = on => fn([{isIntersecting:on}]); }
+      observe() {}
+    }
+  };
+  const setWind = motion.drive(win, doc, {}, vane, {children:paths});
+  function tick(count) {
+    for (let i = 0; i < count; i++) {
+      const next = frame;
+      frame = null;
+      next(now += 40);
+    }
+  }
+  function resting() {
+    assert.ok(!frame);
+    assert.equal(vane.style.transform, 'rotate(0deg)');
+    assert.ok(paths.every(p => p.opacity === 0));
+  }
+  setWind(14, 0);
+  resting();
+  visible(true);
+  tick(50);
+  assert.notEqual(vane.style.transform, 'rotate(0deg)');
+  assert.ok(paths.some(p => p.opacity > 0));
+  setWind(14, 180);
+  tick(5);
+  setWind(14, 0); // Forecast refresh must not interrupt a turn.
+  tick(10);
+  assert.ok(Math.abs(parseFloat(vane.style.transform.slice(7))) <= 5);
+  setWind(0, 0);
+  resting();
+  setWind(14, 0);
+  tick(10);
+  visible(false);
+  resting();
+  visible(true);
+  tick(10);
+  doc.hidden = true;
+  visibility();
+  resting();
+  doc.hidden = false;
+  visibility();
+  tick(10);
+  reduced.matches = true;
+  preference();
+  setWind(90, 120);
+  resting();
+  reduced.matches = false;
+  preference();
+  tick(10);
+  assert.ok(paths.some(p => p.opacity > 0));
+  assert.equal(motion.drive({}, doc), null);
+});

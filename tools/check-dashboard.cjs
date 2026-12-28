@@ -594,6 +594,54 @@ async function anemometerMotion(page) {
     await page.evaluate(csv => updateWeatherData(csv),currentRecord());
   }
 }
+async function windCompassMotion(page) {
+  const compass = page.locator('#windCompass');
+  const needle = compass.locator('#windNeedle');
+  const vane = compass.locator('#windVane');
+  const clear = () => [...document.querySelectorAll('#windDrift path')].every(p => +getComputedStyle(p).opacity === 0);
+  const wind = speed => page.evaluate(csv => updateWeatherData(csv), currentRecord({0:speed, 1:90}));
+  // Test the rendered arc, including its SVG and CSS transforms. An easterly
+  // blows west, so the midpoint belongs on the left edge of the 88-unit face.
+  async function checkBearing() {
+    const [x,y] = await compass.locator('#windNeedle > path[stroke="url(#windArc)"]').evaluate(arc => {
+      const toFace = arc.ownerSVGElement.getScreenCTM().inverse().multiply(arc.getScreenCTM());
+      const point = arc.getPointAtLength(arc.getTotalLength() / 2).matrixTransform(toFace);
+      return [point.x, point.y];
+    });
+    assert.ok(Math.hypot(x - 2, y - 44) < .1, 'Downwind arc moved from west: ' + [x,y]);
+    assert.equal(await page.locator('#windDirDegVal').textContent(), '90.0');
+    assert.equal(await page.locator('#windLong').textContent(), 'From E to W');
+  }
+  try {
+    await compass.scrollIntoViewIfNeeded();
+    await wind(0);
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await wind(14);
+    await page.waitForFunction(clear);
+    assert.equal(await needle.getAttribute('visibility'), 'visible');
+    await checkBearing();
+    assert.equal(await compass.locator('#windDrift path').count(), 4);
+    const dueWest = node => {
+      const {a,b} = node.getScreenCTM();
+      return Math.abs(a) < .001 && b > 0;
+    };
+    assert.ok(await vane.evaluate(dueWest), 'Reduced motion keeps the vane due west');
+
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await page.waitForFunction(() => [...document.querySelectorAll('#windDrift path')].some(p =>
+      p.getAttribute('d') && +getComputedStyle(p).opacity > .05));
+    const initial = await vane.evaluate(node => getComputedStyle(node).transform);
+    await page.waitForFunction(before => getComputedStyle(document.getElementById('windVane')).transform !== before, initial);
+    assert.ok(await compass.locator('#windDrift').evaluate(dueWest), 'The streaks travel west');
+    await checkBearing();
+    await wind(0);
+    assert.equal(await needle.getAttribute('visibility'), 'hidden');
+    assert.ok(await page.evaluate(clear), 'No streaks in calm air');
+  } finally {
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await page.evaluate(csv => updateWeatherData(csv), currentRecord());
+  }
+}
 async function replayLayout(page) {
   await page.locator('#replayCursor').waitFor({ state: 'attached' });
   const issues = await page.evaluate(() => {
@@ -1033,6 +1081,7 @@ async function failurePaths(page, browserName) {
               }
               if (width === 393) {
                 await anemometerMotion(page);
+                await windCompassMotion(page);
                 await page.locator('#tempVal').locator('xpath=ancestor::*[contains(@class,"temp-hero")]').press('Enter');
                 await historyReady(page, '10m', 24); assert.equal(requests.at(-1).metric, 'air');
                 await page.locator('.history-close').click();

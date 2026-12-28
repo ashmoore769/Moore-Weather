@@ -1133,7 +1133,8 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outlin
 <script defer src="/station-power-chart.js?v=3"></script>
 <script defer src="/reading-trends.js?v=1"></script>
 <script defer src="/weather-dials.js?v=4"></script>
-<script defer src="/instruments.js?v=6"></script>
+<script defer src="/wind-compass.js?v=1"></script>
+<script defer src="/instruments.js?v=7"></script>
 <script defer src="/weather-extras.js?v=4"></script>
 <script defer src="/replay.js?v=2"></script>
 <script defer src="/water-instruments.js?v=1"></script>
@@ -1158,7 +1159,7 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outlin
 <script defer src="/vendor/leaflet/leaflet.js"></script>
 <script defer src="/radar.js?v=5"></script>
 <link rel="stylesheet" href="/theme-palette.css?v=1">
-<link rel="stylesheet" href="/instruments.css?v=5">
+<link rel="stylesheet" href="/instruments.css?v=6">
 <link rel="stylesheet" href="/weather-extras.css?v=3">
 <script defer src="/soil-model.js?v=1"></script>
 <script defer src="/soil-profile.js?v=1"></script>
@@ -1284,6 +1285,9 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outlin
       </linearGradient>
     </defs>
     <circle cx="44" cy="44" r="42" fill="url(#windFace)" stroke="url(#windRim)"/>
+    <g id="windDrift" stroke="#e6fffb" stroke-width="1.2" stroke-linecap="round" fill="none">
+      <path opacity="0"/><path opacity="0"/><path opacity="0"/><path opacity="0"/>
+    </g>
     <circle cx="44" cy="44" r="22" fill="none" stroke="#96b1c6" stroke-width=".7" opacity=".3"/>
     <g id="windTicks" stroke="#d4e9f8"></g>
     <g text-anchor="middle" font-size="10.5" font-weight="700" fill="#d1e2ef">
@@ -1292,10 +1296,12 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outlin
     </g>
     <g id="windNeedle" visibility="hidden">
       <path d="M30 83.6a42 42 0 0 0 28 0" stroke="url(#windArc)" stroke-width="2.7" stroke-linecap="round" fill="none"/>
-      <path d="M44 25 46.5 48H41.5Z" fill="#88d7d1"/>
-      <circle cx="44" cy="25" r="2.6" fill="#88d7d1"/>
-      <path d="M44 66 34.5 42 44 46.5 53.5 42Z" fill="url(#windBlade)"/>
-      <path d="M44 66V46.5L53.5 42Z" fill="#32b8b2"/>
+      <g id="windVane">
+        <path d="M44 25 46.5 48H41.5Z" fill="#88d7d1"/>
+        <circle cx="44" cy="25" r="2.6" fill="#88d7d1"/>
+        <path d="M44 66 34.5 42 44 46.5 53.5 42Z" fill="url(#windBlade)"/>
+        <path d="M44 66V46.5L53.5 42Z" fill="#32b8b2"/>
+      </g>
     </g>
   </svg>
 </div>
