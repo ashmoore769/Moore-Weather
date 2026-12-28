@@ -246,7 +246,7 @@ async function checkOverviews(page, width) {
     const card = pair.locator('#' + id);
     const details = card.locator('details.pc-diagnostics');
     assert.equal(await details.evaluate(el => el.open), false, id + ' starts with diagnostics closed');
-    assert.equal(await details.locator('summary').isVisible(), true);
+    assert.equal(await details.locator(':scope > summary').isVisible(), true);
     assert.equal(await details.locator('.pc-plot').isVisible(), false);
     assert.equal(await details.locator('.power-chart-controls').isVisible(), false);
     assert.equal(await card.locator('.pc-overview .pc-dial .pc-dot').isVisible(), true);
@@ -259,7 +259,7 @@ async function checkOverviews(page, width) {
   }
   for (const id of ['stationPower', 'yardPower']) {
     const details = pair.locator('#' + id + ' .pc-diagnostics');
-    await details.locator('summary').click();
+    await details.locator(':scope > summary').click();
     await details.locator('.pc-day-chart .pc-plot .pc-trace').first().waitFor({ state: 'visible' });
     assert.equal(await details.locator('.pc-trace').count(), 3, id + ' draws battery, charge and load on expansion');
     assert.equal(await details.locator('.power-chart-controls').isVisible(), true);

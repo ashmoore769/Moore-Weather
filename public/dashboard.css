@@ -350,7 +350,7 @@ body.current-page.layout-landscape .layout-radar { flex:none; }
   .current-page .water-groups { gap:var(--related-gap); }
   .current-page .app-footer { padding-bottom:max(4px,env(safe-area-inset-bottom,0px)); }
 }
-@media(min-width:601px) and (max-width:899px) {
+@media(min-width:601px) and (max-width:899px), (min-width:900px) and (orientation:portrait) {
   body.current-page.layout-portrait .main-container { width:min(100% - clamp(16px, calc(10vw - 44px), 40px),780px); }
 }
 @media(min-width:1000px) and (max-width:1299px) {
