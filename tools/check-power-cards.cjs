@@ -9,12 +9,14 @@ const { chromium, webkit } = require('playwright');
 
 const root = path.resolve(__dirname, '../public');
 const artifacts = path.resolve(__dirname, '../artifacts/dashboard');
-const now = Date.now(), HOUR = 3600000, MINUTE = 60000;
+const HOUR = 3600000, MINUTE = 60000;
+// Station interval means are accepted only on the logger's ten-minute boundaries.
+const now = Math.floor(Date.now() / (10 * MINUTE)) * 10 * MINUTE;
 let mode = 'fresh', historyMode = 'continuous', requests = 0, dataRequests = 0;
 const historyRequests = [];
 const dashboard = fs.readFileSync(path.join(root, 'index.html'), 'utf8')
   .replace(/<script\b([^>]*)>[\s\S]*?<\/script>/gi, (tag, attributes) =>
-    /\bsrc="\/(?:solar-chart|charge-display|power-chart-controls|station-power-chart|yard-power|theme)\.js\b/.test(attributes) ? tag : '');
+    /\bsrc="\/(?:solar-chart|charge-display|power-chart-controls|station-power-chart|power-balance|power-cards|yard-power|theme)\.js\b/.test(attributes) ? tag : '');
 
 const template = timestamp => ({
   observedAt: new Date(timestamp).toISOString(),
@@ -44,6 +46,9 @@ const station = ['battery', 'panel', 'load', 'charge'].map((id, index) => ({
     estimated: false
   }))
 }));
+// Live battery observations use their own channel, independent of interval minima.
+const stationBattery = history.map(sample => ({ t: Date.parse(sample.observedAt), value: sample.batteryVoltageV }));
+const stationDetail = { series: station, stationBattery };
 const sparseStation = station.map((series, index) => ({
   ...series,
   points: [-120, -90, -60, -50, -30, -20, -10].map((offset, i) => ({
@@ -173,7 +178,7 @@ async function chartNavigation(page, prefix, width) {
   const plot = page.locator('#' + prefix + ' .power-chart-plot'), initial = await powerWindow(page, prefix);
   const before = dataRequests, originalPaths = await plot.locator('svg path').evaluateAll(paths => paths.map(path => path.getAttribute('d')));
   const axes = await plot.locator('svg text').allTextContents();
-  near(initial.span, (prefix === 'yardPower' ? 12 : 24) * HOUR, prefix + ' initially shows its selected period');
+  near(initial.span, 24 * HOUR, prefix + ' initially shows its selected period');
   assert.equal(await page.locator('#' + prefix + 'ZoomReset').isDisabled(), true);
   await page.locator('#' + prefix + 'ZoomIn').click();
   const zoomed = await powerWindow(page, prefix);
@@ -207,7 +212,7 @@ async function chartNavigation(page, prefix, width) {
   assert.match(first, /AEST/); assert.match(first, / V/); assert.match(first, prefix === 'stationPower' ? / mA/ : / W/);
   if (prefix === 'stationPower') {
     const beforeUpdate = await powerWindow(page, prefix);
-    await page.evaluate(series => window.dispatchEvent(new CustomEvent('moore-weather-station-trends', { detail: { series } })), station);
+    await page.evaluate(detail => window.dispatchEvent(new CustomEvent('moore-weather-station-trends', { detail })), stationDetail);
     assert.deepEqual(await powerWindow(page, prefix), beforeUpdate, 'routine station history update preserves the chosen view');
   }
   for (let attempt = 0; attempt < 8 && !await page.locator('#' + prefix + 'ZoomIn').isDisabled(); attempt++) await page.locator('#' + prefix + 'ZoomIn').click();
@@ -219,13 +224,52 @@ async function chartNavigation(page, prefix, width) {
   assert.deepEqual(await plot.locator('svg path').evaluateAll(paths => paths.map(path => path.getAttribute('d'))), originalPaths,
     prefix + ' reset restores the exact samples and gaps');
   if (width >= 900) {
-    await plot.scrollIntoViewIfNeeded(); const target = await plot.boundingBox();
-    await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2); await page.mouse.wheel(0, -160);
-    await page.waitForFunction(({ prefix, span }) => Number(document.querySelector('#' + prefix + ' .power-chart-plot').dataset.windowSpan) < span,
-      { prefix, span: initial.span });
-    await page.locator('#' + prefix + 'ZoomReset').click();
+    // A normal vertical wheel gesture must continue through the chart to the page.
+    await plot.evaluate(element => element.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    const target = await plot.boundingBox(), previous = await page.evaluate(() => scrollY);
+    await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2);
+    await page.mouse.wheel(0, -160);
+    await page.waitForFunction(y => scrollY < y - 10, previous, { timeout: 5000 });
+    assert.deepEqual(await powerWindow(page, prefix), initial, prefix + ' ordinary wheel scroll does not zoom');
   }
   assert.equal(dataRequests, before, prefix + ' navigation, inspection and rendering never request more readings');
+}
+
+async function checkOverviews(page, width) {
+  const before = dataRequests;
+  const pair = page.locator('#localWater + #homeSolar + .power-pair');
+  assert.deepEqual(await pair.locator(':scope > section').evaluateAll(cards => cards.map(card => card.id)),
+    ['stationPower', 'yardPower'], 'Home Solar is followed by the station and yard pair');
+  assert.equal(await page.locator('#solarWorkspace').evaluate(el => el.open), false,
+    'Home Solar starts with its chart and log collapsed');
+  for (const id of ['stationPower', 'yardPower']) {
+    const card = pair.locator('#' + id);
+    const details = card.locator('details.pc-diagnostics');
+    assert.equal(await details.evaluate(el => el.open), false, id + ' starts with diagnostics closed');
+    assert.equal(await details.locator('summary').isVisible(), true);
+    assert.equal(await details.locator('.pc-plot').isVisible(), false);
+    assert.equal(await details.locator('.power-chart-controls').isVisible(), false);
+    assert.equal(await card.locator('.pc-overview .pc-dial .pc-dot').isVisible(), true);
+    assert.equal(await card.getAttribute('data-balance'), 'surplus');
+    assert.equal(await card.locator('.pc-balance').textContent(), id === 'stationPower' ? '+361.6 mA' : '+78.40 W');
+    assert.match(await card.locator('.pc-total').textContent(), id === 'stationPower' ? /mAh.*partial/ : /Wh$/);
+    const bounds = await card.boundingBox();
+    assert.ok(bounds.height > 0 && bounds.height < (width === 1440 ? 470 : 560),
+      id + ' closed view must stay compact at ' + width + 'px: ' + JSON.stringify(bounds));
+  }
+  for (const id of ['stationPower', 'yardPower']) {
+    const details = pair.locator('#' + id + ' .pc-diagnostics');
+    await details.locator('summary').click();
+    await details.locator('.pc-day-chart .pc-plot .pc-trace').first().waitFor({ state: 'visible' });
+    assert.equal(await details.locator('.pc-trace').count(), 3, id + ' draws battery, charge and load on expansion');
+    assert.equal(await details.locator('.power-chart-controls').isVisible(), true);
+    const overview = details.locator('.pc-plot');
+    await overview.press('End');
+    assert.match(await details.locator('.pc-readout').textContent(), id === 'stationPower' ? / V .*Charge .* mA .*Load .* mA/ : / V .*Charge .* W .*Load .* W/);
+    await overview.press('Escape');
+    assert.equal(await overview.locator('.pc-cursor').getAttribute('visibility'), 'hidden');
+  }
+  assert.equal(dataRequests, before, 'opening and inspecting both histories reuses cached data');
 }
 
 async function touchNavigation(page, context, engine, prefix) {
@@ -310,7 +354,7 @@ const server = http.createServer((req, res) => {
         for (const { width, layout, yardColumns, stationColumns } of [
           { width: 393, layout: 'portrait', yardColumns: 2, stationColumns: 2 },
           { width: 1100, layout: 'portrait', yardColumns: 3, stationColumns: 2 },
-          { width: 1440, layout: 'landscape', yardColumns: 6, stationColumns: 4 }
+          { width: 1440, layout: 'landscape', yardColumns: 3, stationColumns: 2 }
         ]) {
           const context = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: 'dark', hasTouch: true });
           await context.addInitScript(fixtureNow => { Date.now = () => fixtureNow; }, now);
@@ -328,14 +372,19 @@ const server = http.createServer((req, res) => {
               document.getElementById('homeSolar').hidden = false;
             }, layout);
             await page.waitForFunction(() => document.getElementById('yardPowerHistoryDetail').textContent.includes('recorded intervals'));
-            assert.deepEqual(historyRequests.slice(initialHistoryRequest), ['12h'], 'Yard initially requests exactly its real 12-hour history period');
+            assert.deepEqual(historyRequests.slice(initialHistoryRequest), ['24h'], 'Yard fetches a single full day shared by both views');
             assert.deepEqual(await page.locator('[data-yard-range]').evaluateAll(buttons => buttons.map(button =>
               [button.dataset.yardRange, button.getAttribute('aria-pressed')])),
-            [['12h', 'true'], ['24h', 'false'], ['7d', 'false'], ['30d', 'false']], 'the initial range control agrees with the history request');
-            assert.ok((await page.locator('#yardPowerChart text').allTextContents()).includes('12h ago'), 'the initial time axis labels the selected half-day');
+            [['12h', 'false'], ['24h', 'true'], ['7d', 'false'], ['30d', 'false']], 'the initial range control agrees with the history request');
+            assert.ok((await page.locator('#yardPowerChart text').allTextContents()).includes('24h ago'), 'the initial time axis labels the selected day');
             const before = requests;
-            await page.evaluate(series => window.dispatchEvent(new CustomEvent('moore-weather-station-trends',
-              { detail: { series } })), station);
+            await page.evaluate(detail => {
+              const reading = { observedAt: new Date(Date.now() - 60000).toISOString(),
+                values: [14, 90, 62, 25, 0, 909, 1014, 20, 13.3, 68.2, 14.4, 429.8] };
+              window.dispatchEvent(Object.assign(new Event('weather-reading-update'), { reading }));
+              window.dispatchEvent(new CustomEvent('moore-weather-station-trends', { detail }));
+            }, stationDetail);
+            await checkOverviews(page, width);
             assert.equal(requests, before, 'station composite reuses history rather than fetching more data');
             await page.waitForFunction(() => document.querySelectorAll('#yardPowerChart path.yard-line').length >= 4);
             await waitForFittedCharts(page);
@@ -353,7 +402,6 @@ const server = http.createServer((req, res) => {
                 stationTraces: document.querySelectorAll('#stationPowerChart path.station-power-series').length,
                 yardTraces: document.querySelectorAll('#yardPowerChart path.yard-line').length,
                 station: bbox(station), yard: bbox(yard),
-                powerOrder: ['localWater', 'homeSolar', 'stationPower'].map(id => document.getElementById(id).nextElementSibling?.id),
                 powerTitles: powerCards.map(card => card.querySelector('.section-title').textContent.trim()),
                 powerBounds: powerCards.map(bbox),
                 controls: [station, yard].map(card => ({ card: bbox(card),
@@ -378,10 +426,14 @@ const server = http.createServer((req, res) => {
             assert.equal(visual.stationMetrics, 4);
             assert.equal(visual.stationTraces, 4);
             assert.equal(visual.yardTraces, 4);
-            assert.deepEqual(visual.powerOrder, ['homeSolar', 'stationPower', 'yardPower'], 'the three power cards stay together after local water');
             assert.deepEqual(visual.powerTitles, ['Home Solar', 'Weather Station Power', 'Yard Power']);
-            assert.ok(visual.powerBounds.every((card, i, cards) => card.height > 0 && (!i || card.y >= cards[i - 1].bottom)),
-              'all power cards are visible in order without overlapping');
+            const [home, stationBounds, yardBounds] = visual.powerBounds;
+            assert.ok(visual.powerBounds.every(card => card.height > 0) && stationBounds.y >= home.bottom,
+              'both instrument cards follow Home Solar');
+            if (layout === 'landscape') {
+              near(stationBounds.y, yardBounds.y, 'desktop instrument headers align');
+              assert.ok(stationBounds.right <= yardBounds.x, 'desktop cards share a row without overlapping');
+            } else assert.ok(yardBounds.y >= stationBounds.bottom, 'portrait power cards stack without overlapping');
             const connected = await chartGeometry(page);
             assertVisibleLines(connected.station, 'Station Power continuous history');
             assertVisibleLines(connected.yard, 'Yard Power one-minute history');
@@ -418,10 +470,6 @@ const server = http.createServer((req, res) => {
               assert.ok(part.x >= card.x - 1 && part.right <= card.right + 1,
                 'chart controls and inspected readings stay within the card: ' + JSON.stringify({ card, part }));
             }
-            // Keep the previous compact-card allowance plus a bounded 150px for
-            // the requested navigation, scrubber and exact-reading inspection.
-            assert.ok(visual.yard.height < (width === 1440 ? 560 : width === 1100 ? 645 : 750),
-              'Yard Power should remain compact for the available column width: ' + JSON.stringify(visual));
             assert.deepEqual(errors, [], 'No browser exceptions');
             for (const prefix of ['stationPower', 'yardPower']) {
               await chartNavigation(page, prefix, width);
@@ -438,7 +486,7 @@ const server = http.createServer((req, res) => {
               for (const key of ['station', 'yard']) {
                 assertVisibleLines(narrow[key], key + ' after narrowing');
                 assertResponsiveChart(narrow[key], key + ' after narrowing');
-                assert.ok(narrow[key].svg.viewportWidth < connected[key].svg.viewportWidth / 2,
+                assert.ok(narrow[key].svg.viewportWidth < connected[key].svg.viewportWidth * .65,
                   key + ': resize must exercise a substantially narrower chart');
               }
               assert.equal(dataRequests, beforeResize, 'Narrowing charts must reuse cached readings without a data request');
@@ -463,9 +511,12 @@ const server = http.createServer((req, res) => {
               await page.locator('#yardPower').screenshot({ path: path.join(artifacts, 'yard-power-' + engine.name() + '-' + width + '.png'), animations: 'disabled' });
               await page.locator('#stationPower').screenshot({ path: path.join(artifacts, 'station-power-' + engine.name() + '-' + width + '.png'), animations: 'disabled' });
             }
+            const dayBalance = await page.locator('#yardPower .pc-total').textContent();
             await page.locator('[data-yard-range="7d"]').click();
             await page.waitForFunction(() => document.getElementById('yardPowerHistoryDetail').textContent.includes('7d'));
             near((await powerWindow(page, 'yardPower')).span, 7 * 24 * HOUR, 'range change resets to the newly fetched seven-day domain');
+            assert.equal(await page.locator('#yardPower .pc-total').textContent(), dayBalance,
+              'changing a diagnostic range preserves the 24-hour overview');
             const beforeRangeZoom = dataRequests;
             await page.locator('#yardPowerZoomIn').click();
             near((await powerWindow(page, 'yardPower')).span, 3.5 * 24 * HOUR, 'seven-day Yard history supports the same zoom controls');
@@ -510,6 +561,9 @@ const server = http.createServer((req, res) => {
               mode = 'stale'; await page.reload();
               await page.waitForFunction(() => document.querySelector('#yardPower').dataset.state === 'stale');
               assert.equal(await page.locator('#yardPowerStatus').isVisible(), false);
+              assert.equal(await page.locator('#yardPower').getAttribute('data-balance'), 'unknown');
+              assert.equal(await page.locator('#yardPower .pc-link[data-active="true"]').count(), 0);
+              assert.equal(await page.locator('#yardPower .pc-headline').textContent(), 'Last reading');
               assert.equal(await page.locator('#yardPowerSummary').isVisible(), false);
               assert.match(await page.locator('#yardPowerAge').textContent(), /Last reading .*AEST/);
               assert.doesNotMatch(await page.locator('#yardBatteryV').textContent(), /^0\.00$/, 'stale is not represented as zero battery');
@@ -519,6 +573,6 @@ const server = http.createServer((req, res) => {
         }
       } finally { await browser.close(); }
     }
-    console.log('Power cards passed: responsive layouts, distinct units/styles, cached button/wheel/keyboard zoom, pan/drag, native and WebKit pinch, scrub inspection, bounded reset/range changes, persistent resize, per-series gaps and singleton points, stale states and no additional navigation requests.');
+    console.log('Power cards passed: responsive layouts, distinct units/styles, compact disclosures, wheel page scrolling, cached button/keyboard zoom, pan/drag, native and WebKit pinch, scrub inspection, bounded reset/range changes, persistent resize, per-series gaps and singleton points, stale states and no additional navigation requests.');
   } finally { await new Promise(resolve => server.close(resolve)); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

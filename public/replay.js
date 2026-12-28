@@ -192,8 +192,8 @@
       '<div style="--accent:var(--rp-' + (k === labels.length ? 'rain' : k) + ')"><span>' + name + '</span><strong></strong><small></small></div>').join('');
     $('Interval').textContent = interval === HOUR ? '1 h rain' : '10 min rain';
     const gaps = rows.some(r => !finite(r.rain));
-    $('Note').textContent = 'Drag to inspect · ' + (mode === 'air' ? 'Temperature change' : 'Moisture change in percentage points') +
-      ' from ' + day.format(rows[0].t) + ', ' + time(rows[0].t) + ' · Rain bars per ' + (interval === HOUR ? 'hour' : '10 min') + (gaps ? ' · Grey marks show missing rain data' : '');
+    $('Note').textContent = (mode === 'air' ? 'Temperature change' : 'Moisture change (percentage points)') +
+      ' from ' + day.format(rows[0].t) + ', ' + time(rows[0].t) + ' · Rain per ' + (interval === HOUR ? 'hour' : '10 min') + (gaps ? ' · Grey marks indicate missing rain data' : '');
     slider.max = rows.length - 1;
     const previous = rows.findIndex(r => r.t === t);
     geometry = null;
@@ -204,7 +204,10 @@
   card.querySelectorAll('[data-mode],[data-hours]').forEach(btn => btn.addEventListener('click', () => {
     setPlaying(false);
     if (btn.dataset.mode) mode = btn.dataset.mode;
-    else hours = Number(btn.dataset.hours);
+    else {
+      hours = Number(btn.dataset.hours);
+      $('Period').textContent = 'Past ' + hours + ' h';
+    }
     card.dataset.view = mode;
     for (const b of btn.parentElement.children) b.setAttribute('aria-pressed', String(btn === b));
     if (raw) rebuild();

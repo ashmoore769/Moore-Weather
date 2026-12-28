@@ -151,6 +151,8 @@ test('successful requests cannot disguise old observations, old collection times
   const data = payload(); data.current.observedAt = iso(NOW - 10 * 60000);
   const f = fixture(t, data); await f.start();
   assert.equal(f.node('homeSolar').dataset.state, 'stale');
+  assert.equal(f.node('solarObserved').textContent, '10m ago');
+  assert.match(f.node('solarObservedDetail').textContent, /11:50:00 AEST/);
   const recent = payload(); recent.current.collectedAt = iso(NOW - 4 * 60000);
   f.setBody(recent); await f.controller.refresh();
   assert.equal(f.node('homeSolar').dataset.state, 'stale');
@@ -170,7 +172,8 @@ test('failed and malformed updates retain the displayed observation and recover 
   assert.equal(f.node('solarPvPower').textContent, '6.00 kW');
   assert.equal(f.node('solarObserved').textContent, observed);
   assert.equal(f.node('solarMessage').hidden, true);
-  assert.equal(f.node('solarStatus').hidden, true);
+  assert.equal(f.node('solarStatus').hidden, false);
+  assert.equal(f.node('solarStatus').textContent, 'STALE');
   assert.equal(f.node('solarHeadline').textContent, 'Last reading');
   assert.equal(f.faults.at(-1).id, 'solar');
   assert.match(f.faults.at(-1).message, /could not refresh.*Last reading.*AEST/i);
@@ -194,7 +197,8 @@ test('failed and malformed updates retain the displayed observation and recover 
 test('future source clocks are flagged and never shown as live', async t => {
   const f = fixture(t, payload(NOW + 120000)); await f.start();
   assert.equal(f.node('homeSolar').dataset.state, 'check');
-  assert.equal(f.node('solarStatus').hidden, true);
+  assert.equal(f.node('solarStatus').hidden, false);
+  assert.equal(f.node('solarStatus').textContent, 'CHECK CLOCK');
   assert.equal(f.node('solarMessage').hidden, true);
   assert.doesNotMatch(f.node('solarObserved').textContent, /just now/);
   assert.match(f.faults.at(-1).message, /clock/);
@@ -248,8 +252,8 @@ test('expired authentication hides private values, redirects once and stops poll
 
 test('solar assets and labels stay separate from existing weather and station measurements', () => {
   assert.equal(html, fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8'));
-  assert.match(html, /src="\/solar\.js\?v=8"/);
-  assert.match(html, /href="\/solar\.css\?v=7"/);
+  assert.match(html, /src="\/solar\.js\?v=9"/);
+  assert.match(html, /href="\/solar\.css\?v=8"/);
   assert.match(html, /PV generation · DC/); assert.match(html, /Solar · AC/);
   assert.match(html, /Generated/);
   assert.match(html, /Solar radiation<\/span>[\s\S]*?id="solarRadVal"/);
@@ -502,11 +506,12 @@ test('compact public copy retains objective readings and full timestamp access',
   const f = fixture(t); await f.start();
   assert.equal(f.node('solarHeadline').textContent, 'Solar surplus');
   assert.equal(f.node('solarLiveMoney').textContent, 'Export credit $0.13/hr');
-  assert.equal(f.node('solarObserved').textContent, '12:00 · just now');
+  assert.equal(f.node('solarObserved').textContent, '12:00 AEST');
   assert.match(f.node('solarObserved').attributes.title, /14 Nov.*12:00:00 AEST/);
   assert.equal(f.node('solarObserved').attributes.title, f.node('solarObservedDetail').textContent);
   const card = html.slice(html.indexOf('<section id="homeSolar"'), html.indexOf('<section id="stationPower"'));
-  assert.doesNotMatch(card, /\byour\b|\byou\b|<details|<summary/i);
+  assert.doesNotMatch(card, /\byour\b|\byou\b|scroll to zoom/i);
+  assert.match(card, /id="solarFlows"[\s\S]*id="solarTodayNet"[\s\S]*<details id="solarWorkspace" class="solar-workspace">\s*<summary>Chart, daily log and details<\/summary>[\s\S]*id="solarPanelDetails"[\s\S]*<\/details>/);
   assert.match(card, /aria-label="Download daily solar CSV"/);
   const states = [liveView(payload().current, payload().rates, true), liveView(payload().current, payload().rates, false),
     liveView({ ...payload().current, gridPowerW: 1000 }, payload().rates, true)];
@@ -564,6 +569,22 @@ test('pinch follows both contacts and a remaining finger rebases cleanly for pan
   f.fire('solarChartPlot', 'touchmove', { touches: [{}], cancelable: true, preventDefault() { prevented++; } });
   f.fire('solarChartPlot', 'touchstart', { touches: [{}, {}], cancelable: true, preventDefault() { prevented++; } });
   assert.equal(prevented, 1, 'only the multi-touch gesture blocks native scrolling');
+});
+
+test('wheel scrolling remains native and collapsing the workspace releases chart gestures without resetting zoom', async t => {
+  const f = fixture(t); await f.start();
+  assert.equal(f.node('solarChartPlot').listeners.wheel, undefined);
+  f.fire('solarZoomIn', 'click');
+  f.fire('solarChartPlot', 'pointerdown', { pointerId: 1, button: 0, clientX: 350, clientY: 80 });
+  f.fire('solarChartPlot', 'pointermove', { pointerId: 1, clientX: 410, clientY: 80 });
+  assert.equal(f.node('solarChartPlot').attributes['data-dragging'], 'true');
+  const before = chartWindow(f);
+  f.fire('solarWorkspace', 'toggle', { target: { open: false } });
+  assert.equal(f.node('solarChartPlot').attributes['data-dragging'], 'false');
+  f.fire('solarWorkspace', 'toggle', { target: { open: true } });
+  f.fire('solarChartPlot', 'pointermove', { pointerId: 1, clientX: 190, clientY: 80 });
+  assert.deepEqual(chartWindow(f), before);
+  assert.equal(f.requests.length, 1);
 });
 
 test('a one-finger vertical swipe leaves the chart window alone', async t => {

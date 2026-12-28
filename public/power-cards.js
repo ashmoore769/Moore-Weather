@@ -180,11 +180,13 @@
         <div class="pc-facts">
           <div class="pc-lowest"><span>Lowest</span><strong>–</strong><small></small></div>
           <div class="pc-highest"><span>Highest</span><strong>–</strong><small></small></div>
-          <div class="pc-extra"><span>${cfg.yard?'Controller':'Panel'}</span><strong>–</strong><small></small></div>
+          <div class="pc-extra"><span>${cfg.yard?'Controller':'Panel'}</span><strong>–</strong><small>Now</small></div>
         </div>
       </div>
-    </div>
-    <div class="pc-history">
+    </div>`;
+  }
+  function historyTemplate(cfg) {
+    return `<div class="pc-history">
       <div class="pc-legend"><span class="pc-battery">Battery · V</span><span class="pc-charge">Charge · ${cfg.unit}</span><span class="pc-load">Load · ${cfg.unit}</span></div>
       <div class="pc-plot" role="group" tabindex="0" aria-label="24 hours of voltage, charge and load. Use arrow keys to inspect, Escape to reset.">
         <svg aria-hidden="true"></svg>
@@ -209,7 +211,9 @@
     function card(el, cfg) {
       const view = el.querySelector('.pc-overview');
       view.innerHTML = template(cfg);
-      const $ = s => view.querySelector(s);
+      const $ = s => el.querySelector(s);
+      const details = $('.pc-diagnostics');
+      $('.pc-day-chart').innerHTML = historyTemplate(cfg);
       const set = (s,value) => { const n = $(s); if (n.textContent !== value) n.textContent = value; };
       const plotBox = $('.pc-plot'), svg = $('.pc-plot svg');
       let summary, samples = [], extrema = {}, p, state, warning, pinned, drawn, width, dialKey, failed = false;
@@ -253,7 +257,7 @@
           dialKey = dialMarkup;
         }
         set('.pc-extra strong', cfg.yard ? measure(p?.temp,'°C',1) : measure(p?.panel,'V',1));
-        set('.pc-extra small',time(p?.t));
+        set('.pc-extra small',fresh ? 'Now' : time(p?.t));
       }
       function readout(t) {
         const cursor = svg.querySelector('.pc-cursor');
@@ -269,8 +273,8 @@
         }
       }
       function draw() {
-        if (!summary) return;
-        width = Math.max(210,Math.round(plotBox.clientWidth || 480));
+        if (!summary || !plotBox.clientWidth) return;
+        width = Math.max(210,Math.round(plotBox.clientWidth));
         drawn = plot(cfg,summary,samples,width,dark,summary.windowEnd);
         svg.setAttribute('viewBox','0 0 ' + width + ' 190');
         svg.innerHTML = drawn.svg;
@@ -296,6 +300,8 @@
         readout(pinned = target);
         plotBox.setAttribute('aria-label',target === null ? '24-hour history. Arrow keys inspect readings.' : $('.pc-readout').textContent);
       });
+      // A closed disclosure has no plot width. Always paint the latest readings on open.
+      details.addEventListener('toggle', () => { if (details.open) draw(); });
       if (win.ResizeObserver) new win.ResizeObserver(() => {
         if (plotBox.clientWidth && Math.round(plotBox.clientWidth) !== width) draw();
       }).observe(plotBox);
@@ -325,7 +331,7 @@
         const last = summary.points.findLast(p => finite(p.charge) && finite(p.load));
         const duration = Math.floor(mins / 60) + ' h' + (mins % 60 ? ' ' + mins % 60 + ' min' : '');
         const coverage = !summary.coveredHours ? 'No paired intervals'
-          : (summary.complete ? '24 h' : duration + ' recorded') + ' to ' + time(last?.t);
+          : (summary.complete ? 'Through ' : duration + ' recorded to ') + time(last?.t);
         set('.pc-coverage',(failed ? 'History delayed · ' : '') + coverage + (summary.estimated ? ' · estimated charge' : ''));
         const fallback = !low && !cfg.yard && summary.low;
         set('.pc-lowest span',fallback ? 'Interval low' : 'Lowest');

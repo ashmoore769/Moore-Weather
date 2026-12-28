@@ -1,7 +1,7 @@
 /* Harmonised power modules. Each graph retains its own units and purpose. */
 #stationPower, #yardPower { border-top-width:3px; margin-top:12px; }
-#stationPower { border-top-color:var(--muted); padding:16px 20px 14px; container:station-power / inline-size; }
-#yardPower { border-top-color:var(--muted); padding:16px 20px 13px; container:yard-power / inline-size; }
+#stationPower { border-top-color:var(--muted); padding:16px 20px 5px; container:station-power / inline-size; }
+#yardPower { border-top-color:var(--muted); padding:16px 20px 5px; container:yard-power / inline-size; }
 #homeSolar { margin-top:12px; }
 
 #stationPower .station-power-header,
@@ -42,7 +42,7 @@ body.current-page.layout-landscape #stationPower .metric-row {
 #stationPower .history-spark { display:none; }
 
 body.current-page.layout-landscape #stationPower.current-power {
-  display:block; grid-template-columns:none; padding:16px 20px 14px;
+  display:block; grid-template-columns:none; padding:16px 20px 5px;
 }
 body.current-page.layout-landscape #stationPower .section-header { display:flex; margin-bottom:11px; }
 body.current-page.layout-landscape #stationPower .metric-list { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
@@ -129,7 +129,7 @@ body.current-page.layout-landscape #stationPower .metric-list { grid-template-co
   #yardPower .yard-power-reading strong { font-size:21px; }
 }
 @media(max-width:600px) {
-  #stationPower,#yardPower { padding:12px; }
+  #stationPower,#yardPower { padding:12px 12px 5px; }
   #stationPower .metric-row { padding:10px; }
   #stationPower .metric-value { font-size:21px; }
   #stationPower .station-power-header, #yardPower .yard-power-header { align-items:flex-start; }
@@ -157,7 +157,7 @@ body.current-page.layout-landscape #stationPower .metric-list { grid-template-co
 }
 .power-pair #yardPower { --pc-low:var(--amber); }
 .power-pair :is(#stationPower,#yardPower) header {
-  min-height:40px; gap:6px 12px; flex-wrap:wrap; margin-bottom:12px;
+  min-height:26px; gap:6px 12px; flex-wrap:wrap; margin-bottom:10px;
 }
 .power-pair :is(#stationPower,#yardPower) header svg { stroke:var(--pc-tone,var(--muted)); }
 .power-pair .solar-state, .power-pair .yard-power-state { margin-left:auto; flex-wrap:wrap; justify-content:flex-end; }
@@ -166,24 +166,24 @@ body.current-page.layout-landscape #stationPower .metric-list { grid-template-co
 .pc-overview *, .pc-diagnostics * { box-sizing:border-box; min-width:0; }
 .pc-overview h3 { margin:0; font-size:13px; font-weight:650; line-height:1.25; color:var(--text); letter-spacing:0; }
 .pc-stage {
-  padding:12px 14px 10px; border:1px solid color-mix(in srgb,var(--pc-tone) 22%,var(--border)); border-radius:10px;
+  padding:10px 14px 8px; border:1px solid color-mix(in srgb,var(--pc-tone) 22%,var(--border)); border-radius:10px;
   background:linear-gradient(115deg,color-mix(in srgb,var(--pc-tone) 6%,var(--surface)),var(--surface));
 }
 .pc-hero, .pc-row { display:flex; align-items:center; justify-content:space-between; gap:5px 10px; flex-wrap:wrap; }
-.pc-hero { min-height:52px; overflow-wrap:anywhere; }
+.pc-hero { min-height:44px; overflow-wrap:anywhere; }
 .pc-hero .pc-headline { color:var(--pc-tone); font-size:clamp(16px,3.7cqi,19px); font-weight:700; letter-spacing:-.35px; }
 .pc-drift { display:block; margin-top:4px; }
 .pc-warning { color:var(--battery-bad); font-weight:650; }
 .pc-net { margin-left:auto; text-align:right; }
 .pc-balance { display:block; margin-top:2px; font-size:clamp(21px,5.2cqi,33px); line-height:1.14; font-weight:750; letter-spacing:-.8px; color:var(--pc-tone); }
 .pc-flow {
-  display:grid; align-items:start; grid-template-columns:20% 1fr clamp(124px,28cqi,152px) 1fr 20%;
+  display:grid; align-items:start; grid-template-columns:20% 1fr clamp(118px,24cqi,132px) 1fr 20%;
   margin:3px 0; overflow-wrap:anywhere;
 }
 .pc-charge { --pc-colour:var(--green); }
 .pc-load { --pc-colour:var(--amber); }
 .pc-battery { --pc-colour:var(--text); }
-.pc-node { display:flex; align-items:center; flex-direction:column; text-align:center; padding-top:clamp(26px,6cqi,36px); }
+.pc-node { display:flex; align-items:center; flex-direction:column; text-align:center; padding-top:17px; }
 .pc-node svg {
   width:36px; height:36px; padding:6px; stroke:currentColor; fill:none; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round;
   border-radius:50%; border:1px solid color-mix(in srgb,currentColor 25%,var(--surface));
@@ -193,7 +193,7 @@ body.current-page.layout-landscape #stationPower .metric-list { grid-template-co
 .pc-node strong { display:block; margin:6px -8px 1px; color:var(--text); font-size:clamp(15px,3.46cqi,22px); font-weight:700; letter-spacing:-.45px; line-height:1.18; }
 .pc-node small, .pc-facts small { display:block; font-size:10.5px; margin-top:2px; line-height:1.25; }
 .pc-node span, .pc-node small { margin-inline:-8px; }
-.pc-link { position:relative; display:block; border-top:2px dashed var(--border-strong); margin:clamp(43px,calc(6cqi + 17px),53px) clamp(0px,1cqi,6px) 0; }
+.pc-link { position:relative; display:block; border-top:2px dashed var(--border-strong); margin:34px clamp(0px,1cqi,6px) 0; }
 .pc-link[data-active="true"] { border:0; height:3px; border-radius:3px; background:color-mix(in srgb,var(--pc-colour) 34%,var(--surface)); }
 .pc-link[data-active="true"]::after {
   content:""; position:absolute; top:50%; left:50%; width:min(10px,90%); height:11px;
@@ -211,8 +211,8 @@ body.current-page.layout-landscape #stationPower .metric-list { grid-template-co
 .pc-dial .pc-caption { font-size:10.5px; font-weight:650; }
 .pc-dial .pc-caption.pc-low { fill:var(--pc-low); }
 .pc-dial .pc-volts { font-size:23px; letter-spacing:-.75px; font-weight:740; fill:var(--text); }
-.pc-context { margin-top:8px; text-align:center; font-size:10.5px; }
-.pc-day { margin:13px 0; display:grid; grid-template-columns:1.1fr 1fr; column-gap:18px; row-gap:5px; align-items:center; }
+.pc-context { margin-top:4px; text-align:center; font-size:10.5px; }
+.pc-day { margin:11px 0; display:grid; grid-template-columns:1.1fr 1fr; column-gap:18px; row-gap:5px; align-items:center; }
 .pc-day .pc-row { grid-column:1 / -1; }
 .pc-total { color:var(--pc-tone); font-size:12px; font-weight:700; }
 .pc-bar { display:grid; grid-column:1; grid-template-columns:41px 1fr minmax(67px,auto); align-items:center; gap:7px; }
@@ -224,8 +224,12 @@ body.current-page.layout-landscape #stationPower .metric-list { grid-template-co
 .pc-facts { grid-column:2; grid-row:2/5; display:grid; grid-template-columns:1.27fr 1fr 1fr; gap:6px; }
 .pc-facts strong { display:block; margin:3px 0; color:var(--text); font-size:clamp(13px,2.6cqi,16px); line-height:1.2; letter-spacing:-.25px; font-weight:700; }
 .pc-facts small { overflow-wrap:anywhere; }
-.pc-history, .pc-diagnostics { border-top:1px solid var(--border); }
-.pc-history { padding:11px 0 8px; }
+.pc-diagnostics { border-top:1px solid var(--border); }
+.pc-history { padding:4px 0 10px; margin-bottom:12px; border-bottom:1px solid var(--border); }
+.pc-diagnostics[open] { padding-bottom:9px; }
+.power-pair .solar-badge:not(.solar-badge-fresh), .power-pair #yardPowerStatus[data-state="partial"] { color:var(--amber); }
+.power-pair .yard-power-age { text-align:right; }
+.pc-coverage { color:var(--muted); }
 .pc-legend { display:flex; gap:6px 16px; flex-wrap:wrap; align-items:center; }
 .pc-legend span::before { content:""; display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--pc-colour); margin-right:5px; }
 .pc-plot { cursor:crosshair; touch-action:pan-y; user-select:none; -webkit-user-select:none; margin-top:5px; }
@@ -243,26 +247,29 @@ html[data-theme="dark"] .pc-night { opacity:.34; }
 .pc-plot .pc-battery .pc-fill { opacity:.06; }
 .pc-plot .pc-cursor { stroke:var(--text); stroke-width:1; stroke-dasharray:3 3; }
 .pc-readout { min-height:18px; font-size:10.5px; line-height:1.45; margin-top:3px; }
-.pc-diagnostics summary { display:flex; align-items:center; gap:7px; min-height:42px; list-style:none; cursor:pointer; font-size:12px; font-weight:600; }
-.pc-diagnostics summary::-webkit-details-marker { display:none; }
+.pc-diagnostics > summary { display:flex; align-items:center; gap:7px; min-height:44px; list-style:none; cursor:pointer; font-size:12px; font-weight:600; }
+.pc-diagnostics > summary::-webkit-details-marker { display:none; }
 .pc-diagnostics > summary::after { content:""; margin-left:auto; margin-right:5px; width:7px; height:7px; border:solid currentColor; border-width:0 1.5px 1.5px 0; transform:rotate(45deg); }
 .pc-diagnostics[open] > summary::after { transform:rotate(225deg); }
-.pc-diagnostics summary:hover { color:var(--text); }
+.pc-diagnostics > summary:hover { color:var(--text); }
 .pc-method { margin:6px 0 0; font-size:11px; line-height:1.5; }
-.pc-diagnostics summary:focus-visible, .pc-plot:focus-visible { outline:2px solid var(--pc-tone); outline-offset:2px; }
+.pc-diagnostics > summary:focus-visible, .pc-plot:focus-visible { outline:2px solid var(--pc-tone); outline-offset:2px; }
 @container (min-width:810px) {
-  .pc-overview { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:24px; align-items:center; }
-  .pc-history { border:0; margin:0; padding:0; }
+  .pc-main { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:24px; align-items:center; }
+  .pc-overview { padding-bottom:12px; }
+  .pc-day { margin:0; grid-template-columns:1fr; }
+  .pc-facts { grid-area:auto; }
 }
 @container (max-width:565px) {
   .pc-day { grid-template-columns:1fr; }
   .pc-facts { grid-area:auto; grid-template-columns:1.32fr 1fr 1fr; margin-top:4px; }
   .pc-facts strong { font-size:15px; }
-  .pc-node { padding-top:22px; }
+  .pc-facts { padding-top:6px; border-top:1px solid var(--border); }
+  .pc-node { padding-top:14px; }
   .pc-node svg { width:32px; height:32px; padding:5px; }
-  .pc-link { margin-top:37px; }
-  .pc-flow { grid-template-columns:21% 1fr clamp(99px,32cqi,133px) 1fr 21%; }
-  .pc-stage { padding:10px; }
+  .pc-link { margin-top:29px; }
+  .pc-flow { grid-template-columns:21% 1fr clamp(99px,31cqi,120px) 1fr 21%; }
+  .pc-stage { padding:9px 10px 7px; }
   .pc-balance { font-size:clamp(18px,5.2cqi,26px); }
   .pc-node strong { font-size:clamp(13px,3.6cqi,18px); }
   .pc-diagnostics .power-chart-navigation { flex-wrap:wrap; }
@@ -272,6 +279,7 @@ html[data-theme="dark"] .pc-night { opacity:.34; }
   .power-pair .solar-state, .power-pair .yard-power-state { flex-direction:column; gap:3px; align-items:flex-end; }
   .power-pair :is(#stationPower,#yardPower) header svg { width:17px; height:17px; }
   .pc-net { max-width:50%; }
+  .power-pair :is(#stationPower,#yardPower) header { min-height:38px; }
   .pc-hero { flex-wrap:nowrap; gap:6px; }
   .pc-hero > div:first-child { flex:1; }
   .pc-hero .pc-headline { font-size:15px; }
@@ -283,12 +291,13 @@ html[data-theme="dark"] .pc-night { opacity:.34; }
   .pc-node small { font-size:10px; }
   .pc-node span, .pc-node small { margin-inline:-5px; }
   .pc-node strong { font-size:13px; }
-  .pc-flow { margin-top:7px; }
+  .pc-flow { margin-top:4px; }
   .power-pair .pc-diagnostics .power-chart-navigation button { min-height:44px; min-width:44px; }
   .pc-diagnostics .power-chart-window { flex-basis:100%; }
 }
 @container (max-width:310px) {
   .pc-node strong { font-size:12px; }
+  .power-pair :is(#stationPower,#yardPower) .section-title { font-size:15px; }
   .pc-node span, .pc-node small { font-size:9.5px; }
   .pc-net .pc-balance { font-size:16px; }
   .pc-stage { padding-inline:7px; }

@@ -125,3 +125,66 @@ html[data-theme="dark"] .water-panel.water-warwick { --water-site-accent:#90adfa
 .water-panel .water-bridge[data-warning="true"] :is(strong,.water-label,.water-history-cue) { color:var(--water-warning-text); }
 .water-bridge[data-warning="true"] .water-label > svg { stroke:var(--water-warning-text); }
 .water-import-status:empty { display:none; }
+
+/* Dashboard only. Daily Summary keeps the original site cards. */
+.current-page .water-group-header { display:grid; align-items:start; margin:-5px 0 5px; }
+.current-page .water-group-title,
+.current-page .water-site-details { grid-area:1 / 1; }
+.current-page .water-group-title { min-height:36px; justify-self:start; z-index:1; }
+.current-page .water-group-title > svg { width:20px; height:20px; border:0; padding:0; background:none; }
+.current-page .water-group-title h2 { font-size:17px; font-weight:700; color:var(--text); }
+.current-page .water-site-details { font-size:11px; line-height:1.45; color:var(--muted); }
+.current-page .water-site-details summary {
+  width:fit-content; margin-left:auto; padding:0 5px; line-height:36px;
+  font-weight:600; cursor:pointer; border-radius:6px;
+}
+.current-page .water-site-details summary:hover { color:var(--text); background:var(--surface-soft); }
+.current-page .water-site-details summary:focus-visible { outline:2px solid var(--accent); }
+.current-page .water-site-details dl { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin:3px 0 10px; }
+.current-page .water-site-details dt { font-weight:650; color:var(--text); }
+.current-page .water-site-details dd { margin:1px 0 0; font-size:inherit; }
+.current-page .water-panel {
+  padding:9px 11px 7px; border:1px solid color-mix(in srgb,var(--border) 78%,var(--surface));
+  background:var(--surface-soft); border-radius:10px;
+}
+.current-page .local-water .water-panel > header { min-height:48px; margin-bottom:4px; }
+.current-page .local-water .water-panel > header:has(.water-instrument) { display:flex; }
+.current-page .local-water .water-panel > header > div { align-self:center; }
+.current-page .water-panel h3 { margin:0; font-size:15px; font-weight:700; }
+.current-page .water-panel .water-eyebrow {
+  margin-top:2px; font-size:10px; font-weight:500; text-transform:none; letter-spacing:0; color:var(--muted);
+}
+.current-page .water-instrument { height:48px; width:38px; }
+.current-page .water-warwick .water-instrument { width:min(46cqi,100px); }
+.current-page .water-history { margin-top:5px; padding-top:6px; }
+.current-page .water-panel footer {
+  align-items:center; align-content:start; margin-top:5px; padding-top:3px; row-gap:0;
+}
+.current-page .water-panel footer a { min-height:24px; font-weight:600; }
+
+/* Share five intrinsic rows (name, readings, observation, graph and source).
+   Different timestamps and wrapping status lines can grow without shifting a
+   neighbouring graph or squeezing its flood labels. Container sizing lives
+   on the children here so that the shared rows can size to their content. */
+@supports (grid-template-rows:subgrid) {
+  @container water-layout (min-width:530px) {
+    .current-page .water-grid {
+      grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:repeat(5,auto);
+      align-items:stretch; row-gap:0;
+    }
+    .current-page .water-panel {
+      container-type:normal; display:grid; grid-template-columns:minmax(0,1fr);
+      grid-template-rows:subgrid; grid-row:1 / -1;
+    }
+    .current-page .water-panel > header,
+    .current-page .water-summary { container-type:inline-size; }
+  }
+  @container water-layout (min-width:1100px) {
+    .current-page .water-groups { grid-template-rows:repeat(6,auto); row-gap:0; }
+    .current-page .water-group {
+      container-type:normal; display:grid; grid-template-columns:minmax(0,1fr);
+      grid-template-rows:subgrid; grid-row:1 / -1;
+    }
+    .current-page .water-grid { grid-template-rows:subgrid; grid-row:2 / -1; }
+  }
+}

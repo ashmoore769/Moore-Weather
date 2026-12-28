@@ -205,6 +205,9 @@
       const coverage = numeric(day?.coveragePercent);
       const dayQuality = ['complete', 'partial'].includes(day?.quality) ? day.quality : 'unavailable';
       const complete = dayQuality === 'complete';
+      // Both counters can start at different times. Drop the duplicate only
+      // when the energy counter and integrated intervals both cover midnight.
+      hide('solarTodayQuality', complete && quality === 'complete');
       text('solarDayCoverage', dayQuality === 'unavailable' ? EMPTY : (complete ? 'From midnight' : 'Partial') +
         (coverage === null ? '' : ' · ' + recordedPercent(coverage, dayQuality) + ' recorded'));
       if (node('solarDayCoverage')) node('solarDayCoverage').dataset.quality = dayQuality;
@@ -304,12 +307,16 @@
         message += ' Last reading ' + observationTime.format(observed) + ' AEST.';
       }
       report(message);
-      text('solarStatus', state === 'fresh' ? 'LIVE' : '');
-      hide('solarStatus', state !== 'fresh');
+      const badge = { fresh: 'LIVE', partial: 'PARTIAL', stale: 'STALE', check: 'CHECK CLOCK', unavailable: 'OFFLINE' }[state];
+      text('solarStatus', badge || '');
+      hide('solarStatus', !badge);
       node('solarStatus').className = 'solar-badge solar-badge-' + state;
       const ageSuffix = state === 'check' ? '' : ' · ' + ageText(time - observed);
       const fullObserved = current ? 'Observed ' + observationTime.format(observed) + ' AEST' + ageSuffix : EMPTY;
-      text('solarObserved', current ? clockTime.format(observed) + ageSuffix : EMPTY);
+      // The retained observation is dated in the hero when stale. Show its
+      // age in the header, keeping the exact time available in Details.
+      const showAge = (state === 'stale' || state === 'unavailable') && time - observed >= 5000;
+      text('solarObserved', current ? (showAge ? ageText(time - observed) : clockTime.format(observed) + ' AEST') : EMPTY);
       attr('solarObserved', 'title', fullObserved); text('solarObservedDetail', fullObserved);
       text('solarMessage', ''); hide('solarMessage', true);
       showReadings(state === 'fresh' || state === 'partial'); showToday(time);
@@ -611,12 +618,6 @@
       // the browser taking over the page gesture. The listener is non-passive.
       if (!chartEmpty && event.touches?.length > 1 && event.cancelable !== false) event.preventDefault();
     }
-    function chartWheel(event) {
-      if (chartEmpty || !chartWindow || pointers.size || !event.deltaY) return;
-      event.preventDefault();
-      const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 190 : 1);
-      zoomChart(Math.exp(clamp(delta * .004, -.7, .7)), plotFraction(event.clientX));
-    }
     function chartKey(event) {
       if (event.altKey || event.metaKey || event.ctrlKey) return;
       if (event.key === '0') { event.preventDefault(); resetChart(); return; }
@@ -697,7 +698,8 @@
       on('solarChartPlot', 'pointerdown', pointerDown); on('solarChartPlot', 'pointermove', pointerMove);
       for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) on('solarChartPlot', name, finishPointer);
       on('solarChartPlot', 'touchstart', touchPinch, { passive: false }); on('solarChartPlot', 'touchmove', touchPinch, { passive: false });
-      on('solarChartPlot', 'wheel', chartWheel, { passive: false }); on('solarChartPlot', 'keydown', chartKey);
+      on('solarChartPlot', 'keydown', chartKey);
+      on('solarWorkspace', 'toggle', event => { if (!event.target.open) cancelGesture(); });
       on('solarDownload', 'click', downloadCsv);
       paint(); renderData(); schedulePaint(); refresh();
     }

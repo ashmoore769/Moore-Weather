@@ -39,7 +39,7 @@
     inspection.className = 'power-chart-inspect'; inspection.setAttribute('aria-live', 'polite');
     inspection.textContent = 'No recorded readings.';
     const hint = doc.createElement('p'); hint.id = prefix + 'NavigationHint'; hint.className = 'power-chart-hint';
-    hint.textContent = 'Pinch or scroll to zoom · drag to pan';
+    hint.textContent = 'Pinch or use + / − to zoom · drag to pan';
     ui.append(toolbar, slider, inspection, hint);
     const legend = plot.nextElementSibling;
     (legend?.matches('.station-power-legend,.yard-power-legend') ? legend : plot).after(ui);
@@ -168,12 +168,6 @@
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) plot.addEventListener(type, finishPointer);
     for (const type of ['touchstart', 'touchmove']) plot.addEventListener(type, event => {
       if (hasData() && event.touches?.length > 1 && event.cancelable !== false) event.preventDefault();
-    }, { passive: false });
-    plot.addEventListener('wheel', event => {
-      if (!hasData() || !view || pointers.size || !event.deltaY) return;
-      event.preventDefault();
-      const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 190 : 1);
-      zoom(Math.exp(clamp(delta * .004, -.7, .7)), fraction(event.clientX));
     }, { passive: false });
     plot.addEventListener('keydown', event => {
       if (event.altKey || event.metaKey || event.ctrlKey) return;

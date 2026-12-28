@@ -1129,35 +1129,35 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outlin
 <script defer src="/station-alerts.js?v=10"></script>
 <script defer src="/history-chart.js?v=13"></script>
 <script defer src="/solar-chart.js?v=1"></script>
-<script defer src="/power-chart-controls.js?v=1"></script>
+<script defer src="/power-chart-controls.js?v=2"></script>
 <script defer src="/station-power-chart.js?v=3"></script>
 <script defer src="/reading-trends.js?v=1"></script>
 <script defer src="/weather-dials.js?v=5"></script>
 <script defer src="/wind-compass.js?v=2"></script>
 <script defer src="/instruments.js?v=8"></script>
 <script defer src="/weather-extras.js?v=5"></script>
-<script defer src="/replay.js?v=2"></script>
+<script defer src="/replay.js?v=3"></script>
 <script defer src="/water-instruments.js?v=1"></script>
 <script defer src="/power-balance.js?v=1"></script>
-<script defer src="/power-cards.js?v=1"></script>
+<script defer src="/power-cards.js?v=2"></script>
 <script defer src="/history.js?v=27"></script>
-<link rel="stylesheet" href="/water.css?v=11">
+<link rel="stylesheet" href="/water.css?v=12">
 <link rel="stylesheet" href="/water-instruments.css?v=1">
 <link rel="stylesheet" href="/station-shell.css?v=8">
 <script defer src="/station-shell.js?v=8"></script>
-<link rel="stylesheet" href="/dashboard.css?v=22">
-<link rel="stylesheet" href="/solar.css?v=7">
+<link rel="stylesheet" href="/dashboard.css?v=23">
+<link rel="stylesheet" href="/solar.css?v=8">
 <link rel="stylesheet" href="/yard-power.css?v=3">
-<script defer src="/yard-power.js?v=8"></script>
+<script defer src="/yard-power.js?v=9"></script>
 
-<script defer src="/solar.js?v=8"></script>
-<link rel="stylesheet" href="/power-cards.css?v=6">
+<script defer src="/solar.js?v=9"></script>
+<link rel="stylesheet" href="/power-cards.css?v=7">
 <link rel="stylesheet" href="/forecast-summary.css?v=5">
 <script defer src="/forecast-summary-model.js?v=1"></script>
 <script defer src="/forecast-summary.js?v=6"></script>
 <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
 <link rel="stylesheet" href="/radar.css?v=4">
-<link rel="stylesheet" href="/soil.css?v=4">
+<link rel="stylesheet" href="/soil.css?v=5">
 <script defer src="/vendor/leaflet/leaflet.js"></script>
 <script defer src="/radar.js?v=5"></script>
 <link rel="stylesheet" href="/theme-palette.css?v=1">
@@ -1165,7 +1165,7 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outlin
 <link rel="stylesheet" href="/weather-extras.css?v=4">
 <script defer src="/soil-model.js?v=1"></script>
 <script defer src="/soil-profile.js?v=1"></script>
-<link rel="stylesheet" href="/replay.css?v=1">
+<link rel="stylesheet" href="/replay.css?v=2">
 </head>
 <body class="current-page">
 <div class="main-container">
@@ -1178,6 +1178,19 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outlin
     </div>
     <div class="dashboard-status"><span class="status-badge fetching" id="statusBadge" role="status">● CONNECTING</span><span id="freshnessText">Waiting for station</span></div>
     <div class="dashboard-tools" aria-label="Dashboard controls">
+      <button type="button" class="dashboard-tool jump-button" popovertarget="dashboardSections" aria-label="Jump to a Dashboard section" title="Jump to a Dashboard section">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h12M3 11h9M3 17h6M17 10v10m-4-4 4 4 4-4"/></svg><span class="dashboard-tool-label">Jump to</span>
+      </button>
+      <nav popover id="dashboardSections" aria-label="Jump to a Dashboard section">
+        <a href="#weatherData">Live readings</a>
+        <a href="#skycam">SkyCam</a>
+        <a href="#radar">Rain radar</a>
+        <a href="#soilProfile">Soil moisture</a>
+        <a href="#forecastSummary">Next 24 hours</a>
+        <a href="#stationReplay">Rain replay</a>
+        <a href="#localWater">Dams and rivers</a>
+        <a href="#homeSolar">Power</a>
+      </nav>
       <a class="dashboard-tool" href="/help.html" aria-label="Help, installation and usage privacy" title="Help and installation"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 5 0c0 2-2.5 2-2.5 4M12 17h.01"/></svg><span class="dashboard-tool-label">Help</span></a>
       <button type="button" class="dashboard-tool" id="stationAlertsBtn" aria-label="Weather and river alerts" title="Weather and river alerts"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg><span class="dashboard-tool-label">Alerts</span></button>
       <div class="desktop-layout-switcher" aria-label="Desktop layout">
@@ -1196,6 +1209,23 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outlin
   </div>
   </div>
 </header>
+<script>
+  (() => {
+    const menu = document.getElementById('dashboardSections');
+    const trigger = document.querySelector('[popovertarget="dashboardSections"]');
+    menu.addEventListener('beforetoggle', event => {
+      if (event.newState !== 'open') return;
+      const box = trigger.getBoundingClientRect();
+      menu.style.top = Math.max(8, box.bottom + 5) + 'px';
+      menu.style.right = Math.max(10, window.innerWidth - box.right - 8) + 'px';
+      const power = document.getElementById('homeSolar');
+      menu.lastElementChild.hash = power && !power.hidden ? 'homeSolar' : 'stationPower';
+    });
+    menu.addEventListener('click', event => {
+      if (event.target.closest('a')) menu.hidePopover();
+    });
+  })();
+</script>
 <main id="weatherData" data-current-readings>
 <div class="content-layout">
 <section aria-label="Primary weather readings" class="panel-card primary-card layout-primary">
@@ -1328,7 +1358,7 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outlin
 
 </section>
 <div class="current-visuals">
-<div aria-label="SkyCam" class="layout-skycam">
+<div aria-label="SkyCam" class="layout-skycam" id="skycam">
 <div class="skycam-container" title="SkyCam">
 <div class="skycam-badge" id="skycamBadge" data-state="waiting">SKYCAM · WAITING</div>
 <div class="skycam-interval-badge" title="SkyCam captures a new image every 10 minutes">UPDATES · EVERY 10 MIN</div>
@@ -1532,7 +1562,7 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outlin
 </section>
 <section id="stationReplay" class="panel-card section-card replay" aria-labelledby="replayTitle">
   <header class="replay-head">
-    <h2 id="replayTitle"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16h-1a4 4 0 0 1 0-8 6 6 0 0 1 11.5-1.5A4.8 4.8 0 1 1 18 16h-1M10 14l-2 4m6-4-3 6m5-2-1 2"/></svg>Rain replay</h2>
+    <h2 id="replayTitle"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16h-1a4 4 0 0 1 0-8 6 6 0 0 1 11.5-1.5A4.8 4.8 0 1 1 18 16h-1M10 14l-2 4m6-4-3 6m5-2-1 2"/></svg>Rain replay <span id="replayPeriod">Past 24 h</span></h2>
     <div class="replay-toggle" role="group" aria-label="Compare with rainfall">
       <button type="button" data-mode="air" aria-pressed="true">Temperature</button>
       <button type="button" data-mode="soil" aria-pressed="false">Soil moisture</button>
@@ -1573,10 +1603,18 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outlin
 <section class="local-water" id="localWater" aria-label="Dam and river levels">
   <div class="water-groups">
     <section class="water-group water-dams" id="damLevels" aria-labelledby="damLevelsTitle">
-      <header class="water-group-header"><div class="water-group-title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17 8 4h8l4 13M10 4l1 13M14 4l-1 13M3 17h18M3 21c2-2 4 2 6 0s4 2 6 0 4 2 6 0"/></svg><div><h2 id="damLevelsTitle">Dam Levels</h2><p>Leslie and Connolly storage</p></div></div></header>
+      <header class="water-group-header"><div class="water-group-title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17 8 4h8l4 13M10 4l1 13M14 4l-1 13M3 17h18M3 21c2-2 4 2 6 0s4 2 6 0 4 2 6 0"/></svg><h2 id="damLevelsTitle">Dam Levels</h2></div>
+        <details class="water-site-details">
+          <summary aria-label="Site details for dam levels">Site details</summary>
+          <dl>
+            <div><dt>Leslie Dam</dt><dd>Station 422315B</dd><dd class="water-capacity" id="leslieCapacity"></dd></div>
+            <div><dt>Connolly Dam</dt><dd>Council reports</dd><dd class="water-capacity" id="connollyCapacity"></dd></div>
+          </dl>
+        </details>
+      </header>
       <div class="water-grid">
       <article class="water-panel water-dam">
-        <header><div><span class="water-eyebrow">Upper Condamine</span><h3>Leslie Dam</h3></div><span class="water-site">422315B</span></header>
+        <header><div><h3>Leslie Dam</h3><span class="water-eyebrow">Upper Condamine</span></div></header>
         <div class="water-summary">
           <div class="water-reading water-hero"><span class="water-label"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2C8 5 4 9 4 12a6 6 0 0 0 12 0c0-3-4-7-6-10Z"/><path d="M7 12.5c0 1.5.8 2.4 2 2.7"/></svg>Storage level<span class="water-history-cue" aria-hidden="true"><svg viewBox="0 0 12 12" focusable="false"><path d="M2 10 10 2M2 2h8v8"/></svg></span></span><strong><span id="leslieStorage">—</span><small id="leslieStorageUnit">% full</small></strong></div>
           <div class="water-reading water-volume"><span class="water-label"><svg viewBox="0 0 20 20" aria-hidden="true"><ellipse cx="10" cy="5" rx="6" ry="2.5"/><path d="M4 5v10c0 3.3 12 3.3 12 0V5M4 10c0 3.3 12 3.3 12 0"/></svg>Stored water<span class="water-history-cue" aria-hidden="true"><svg viewBox="0 0 12 12" focusable="false"><path d="M2 10 10 2M2 2h8v8"/></svg></span></span><strong><span id="leslieVolume">—</span><small id="leslieVolumeUnit">ML</small></strong></div>
@@ -1587,11 +1625,10 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outlin
           <span class="water-time" id="leslieVolumeTime" data-water-label="Stored water">Stored water: Awaiting source readings</span>
         </div>
         <div class="water-history" data-water-history="leslie-storage"></div>
-        <p class="water-capacity" id="leslieCapacity"></p>
-        <footer><a href="https://www.sunwater.com.au/dams/leslie-dam/" target="_blank" rel="noopener noreferrer">Source: Sunwater <svg class="water-external-icon" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2 10 10 2M2 2h8v8"/></svg></a><span>Automated · unverified</span></footer>
+        <footer><a href="https://www.sunwater.com.au/dams/leslie-dam/" target="_blank" rel="noopener noreferrer" aria-label="Sunwater source">Sunwater <svg class="water-external-icon" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2 10 10 2M2 2h8v8"/></svg></a><span>Automated · unverified</span></footer>
       </article>
       <article class="water-panel water-connolly">
-        <header><div><span class="water-eyebrow">Rosenthal Creek</span><h3>Connolly Dam</h3></div><span class="water-site">Council report</span></header>
+        <header><div><h3>Connolly Dam</h3><span class="water-eyebrow">Rosenthal Creek</span></div></header>
         <div class="water-summary">
           <div class="water-reading water-hero"><span class="water-label"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2C8 5 4 9 4 12a6 6 0 0 0 12 0c0-3-4-7-6-10Z"/><path d="M7 12.5c0 1.5.8 2.4 2 2.7"/></svg>Storage level<span class="water-history-cue" aria-hidden="true"><svg viewBox="0 0 12 12" focusable="false"><path d="M2 10 10 2M2 2h8v8"/></svg></span></span><strong><span id="connollyStorage">—</span><small id="connollyStorageUnit">% full</small></strong></div>
           <div class="water-reading water-volume"><span class="water-label"><svg viewBox="0 0 20 20" aria-hidden="true"><ellipse cx="10" cy="5" rx="6" ry="2.5"/><path d="M4 5v10c0 3.3 12 3.3 12 0V5M4 10c0 3.3 12 3.3 12 0"/></svg>Stored water<span class="water-history-cue" aria-hidden="true"><svg viewBox="0 0 12 12" focusable="false"><path d="M2 10 10 2M2 2h8v8"/></svg></span></span><strong><span id="connollyVolume">—</span><small id="connollyVolumeUnit">ML</small></strong></div>
@@ -1602,16 +1639,23 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outlin
           <span class="water-time" id="connollyVolumeTime" data-water-label="Stored water">Stored water: Awaiting council report</span>
         </div>
         <div class="water-history" data-water-history="connolly-storage"></div>
-        <p class="water-capacity" id="connollyCapacity"></p>
-        <footer><a href="https://www.sdrc.qld.gov.au/living-here/environment-water-waste/dam-levels" target="_blank" rel="noopener noreferrer">Source: SDRC <svg class="water-external-icon" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2 10 10 2M2 2h8v8"/></svg></a><span id="connollySourceCheck" title="Published storage figures. The council report date is shown above the graph.">Council reports</span></footer>
+        <footer><a href="https://www.sdrc.qld.gov.au/living-here/environment-water-waste/dam-levels" target="_blank" rel="noopener noreferrer" aria-label="SDRC source">SDRC <svg class="water-external-icon" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2 10 10 2M2 2h8v8"/></svg></a><span id="connollySourceCheck" title="Published storage figures. The council report date is shown above the graph.">Council reports</span></footer>
       </article>
       </div>
     </section>
     <section class="water-group water-rivers" id="riverLevels" aria-labelledby="riverLevelsTitle">
-      <header class="water-group-header"><div class="water-group-title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3c-6 5 6 8 0 13M16 3c-6 5 6 8 0 13M3 20c2-2 4 2 6 0s4 2 6 0 4 2 6 0"/></svg><div><h2 id="riverLevelsTitle">River Levels</h2><p>Condamine River · upstream and town gauges</p></div></div></header>
+      <header class="water-group-header"><div class="water-group-title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3c-6 5 6 8 0 13M16 3c-6 5 6 8 0 13M3 20c2-2 4 2 6 0s4 2 6 0 4 2 6 0"/></svg><h2 id="riverLevelsTitle">River Levels</h2></div>
+        <details class="water-site-details">
+          <summary aria-label="Site details for river levels">Site details</summary>
+          <dl>
+            <div><dt>Scots College</dt><dd>Upstream gauge 422310C</dd></div>
+            <div><dt>Warwick</dt><dd>Town gauge 041534</dd></div>
+          </dl>
+        </details>
+      </header>
       <div class="water-grid">
       <article class="water-panel water-river water-scots">
-        <header><div><span class="water-eyebrow">Condamine · upstream</span><h3>Scots College</h3></div><span class="water-site">422310C</span></header>
+        <header><div><h3>Scots College</h3><span class="water-eyebrow">Condamine · upstream</span></div></header>
         <div class="water-summary water-scots-readings">
           <div class="water-reading water-hero"><span class="water-label"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 13c2-2 3 2 5 0s3 2 5 0 3 2 4 0M3 17c2-2 3 2 5 0s3 2 5 0 3 2 4 0M10 2v7m-3-3 3 3 3-3"/></svg>River level<span class="water-history-cue" aria-hidden="true"><svg viewBox="0 0 12 12" focusable="false"><path d="M2 10 10 2M2 2h8v8"/></svg></span></span><strong><span id="scotsLevel">—</span><small id="scotsLevelUnit">m</small></strong></div>
           <div class="water-reading water-volume"><span class="water-label"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 5h13m-3-3 3 3-3 3M2 11h8m-3-3 3 3-3 3M2 17h15m-3-3 3 3-3 3"/></svg>Flow<span class="water-history-cue" aria-hidden="true"><svg viewBox="0 0 12 12" focusable="false"><path d="M2 10 10 2M2 2h8v8"/></svg></span></span><strong><span id="condamineFlow">—</span><small id="condamineFlowUnit">m³/s</small></strong></div>
@@ -1622,10 +1666,10 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outlin
           <span class="water-time" id="condamineFlowTime" data-water-label="Flow">Flow: Awaiting source readings</span>
         </div>
         <div class="water-history" data-water-history="condamine-level"></div>
-        <footer><a href="https://water-monitoring.information.qld.gov.au/" target="_blank" rel="noopener noreferrer">Source: Queensland WMIP <svg class="water-external-icon" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2 10 10 2M2 2h8v8"/></svg></a><span>CC BY · unverified</span></footer>
+        <footer><a href="https://water-monitoring.information.qld.gov.au/" target="_blank" rel="noopener noreferrer" aria-label="Queensland WMIP source">Queensland WMIP <svg class="water-external-icon" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2 10 10 2M2 2h8v8"/></svg></a><span>CC BY · unverified</span></footer>
       </article>
       <article class="water-panel water-river water-warwick">
-        <header><div><span class="water-eyebrow">Condamine River</span><h3>Warwick</h3></div><span class="water-site">041534</span></header>
+        <header><div><h3>Warwick</h3><span class="water-eyebrow">Condamine River</span></div></header>
         <div class="water-summary">
           <div class="water-reading water-hero"><span class="water-label"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 13c2-2 3 2 5 0s3 2 5 0 3 2 4 0M3 17c2-2 3 2 5 0s3 2 5 0 3 2 4 0M10 2v7m-3-3 3 3 3-3"/></svg>River level<span class="water-history-cue" aria-hidden="true"><svg viewBox="0 0 12 12" focusable="false"><path d="M2 10 10 2M2 2h8v8"/></svg></span></span><strong><span id="condamineLevel">—</span><small id="condamineLevelUnit">m</small></strong></div>
           <div class="water-reading water-volume water-bridge" id="warwickBridge" role="status" aria-live="polite" aria-atomic="true">
@@ -1636,7 +1680,7 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outlin
         </div>
         <div class="water-observed"><span class="water-time" id="condamineLevelTime">Awaiting source readings</span></div>
         <div class="water-history" data-water-history="condamine-warwick-level"></div>
-        <footer><a href="https://www.bom.gov.au/fwo/IDQ65396/IDQ65396.041534.tbl.shtml" target="_blank" rel="noopener noreferrer">Source: BOM <svg class="water-external-icon" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2 10 10 2M2 2h8v8"/></svg></a><span>CC BY · unverified</span></footer>
+        <footer><a href="https://www.bom.gov.au/fwo/IDQ65396/IDQ65396.041534.tbl.shtml" target="_blank" rel="noopener noreferrer" aria-label="BOM source">BOM <svg class="water-external-icon" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2 10 10 2M2 2h8v8"/></svg></a><span>CC BY · unverified</span></footer>
       </article>
       </div>
     </section>
@@ -1661,65 +1705,67 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outlin
         <div id="solarLoadMetric" class="solar-reading"><span class="solar-label"><span class="solar-dot solar-dot-home" aria-hidden="true"></span>House</span><strong id="solarLoadPower">–</strong></div>
         <div id="solarGridMetric" class="solar-reading"><span class="solar-label"><span class="solar-dot solar-dot-grid" aria-hidden="true"></span><span id="solarGridLabel">Grid</span></span><strong id="solarGridPower">–</strong></div>
       </div>
-      <section class="solar-today" aria-labelledby="solarTodayTitle">
-        <div class="solar-subheading"><h3 id="solarTodayTitle">Today</h3><span class="solar-quality" id="solarDayCoverage">No data</span></div>
-        <div class="solar-day-grid">
-          <div class="solar-day-metric"><span>Generated</span><strong id="solarTodayEnergy">–</strong><small id="solarTodayQuality">Unavailable</small></div>
-          <div class="solar-day-metric"><span>Grid bought</span><strong id="solarTodayImport">–</strong><small id="solarTodayImportCost" title="Grid electricity cost">–</small></div>
-          <div class="solar-day-metric"><span>Solar sold</span><strong id="solarTodayExport">–</strong><small id="solarTodayCredit" title="Solar export credit">–</small></div>
-          <div class="solar-day-metric solar-net"><span>Est. net cost</span><strong id="solarTodayNet">–</strong><small id="solarTodaySupply">Full supply included</small></div>
+    </div>
+    <section class="solar-today" aria-labelledby="solarTodayTitle">
+      <div class="solar-subheading"><h3 id="solarTodayTitle">Today</h3><span class="solar-quality" id="solarDayCoverage">No data</span></div>
+      <div class="solar-day-grid">
+        <div class="solar-day-metric"><span>Generated</span><strong id="solarTodayEnergy">–</strong><small id="solarTodayQuality">Unavailable</small></div>
+        <div class="solar-day-metric"><span>Grid bought</span><strong id="solarTodayImport">–</strong><small id="solarTodayImportCost" title="Grid electricity cost">–</small></div>
+        <div class="solar-day-metric"><span>Solar sold</span><strong id="solarTodayExport">–</strong><small id="solarTodayCredit" title="Solar export credit">–</small></div>
+        <div class="solar-day-metric solar-net"><span>Est. net cost</span><strong id="solarTodayNet">–</strong><small id="solarTodaySupply">Full supply included</small></div>
+      </div>
+      <p id="solarDayNote" class="solar-note">Awaiting recorded intervals.</p>
+    </section>
+  </div>
+  <details id="solarWorkspace" class="solar-workspace">
+    <summary>Chart, daily log and details</summary>
+    <div class="solar-view-tabs" role="tablist" aria-label="Solar data view"><button type="button" id="solarTabChart" role="tab" aria-controls="solarPanelChart" aria-selected="true" tabindex="0">Chart</button><button type="button" id="solarTabLog" role="tab" aria-controls="solarPanelLog" aria-selected="false" tabindex="-1">Daily log</button><button type="button" id="solarTabDetails" role="tab" aria-controls="solarPanelDetails" aria-selected="false" tabindex="-1">Details</button></div>
+    <div class="solar-panel-stack">
+      <section class="solar-panel solar-history" id="solarPanelChart" role="tabpanel" aria-labelledby="solarTabChart" tabindex="0">
+        <div class="solar-history-header"><div class="solar-ranges" role="group" aria-label="Chart period"><button type="button" id="solarRangeToday" aria-pressed="true">Today</button><button type="button" id="solarRange7" aria-pressed="false">7 days</button><button type="button" id="solarRange30" aria-pressed="false">30 days</button></div><label id="solarChartMetricLabel" class="solar-chart-metric" hidden><span class="solar-visually-hidden">Chart measure</span><select id="solarChartMetric"><option value="cost">Net cost</option><option value="energy">Bought / sold</option></select></label></div>
+        <div class="solar-chart-toolbar"><div class="solar-chart-legend" id="solarChartLegend"><span><i class="solar-dot-generation"></i>Solar</span><span><i class="solar-dot-home"></i>House</span></div><div class="solar-chart-context"><span id="solarChartWindow" class="solar-chart-window">24h</span><span id="solarChartSubtitle" class="solar-chart-subtitle">5-min mean</span></div></div>
+        <div class="solar-chart-frame"><div class="solar-chart-yaxis" aria-hidden="true"><span id="solarChartMax">kW</span><span id="solarChartMid"></span><span id="solarChartMin">0</span></div><div class="solar-chart-plot" id="solarChartPlot" tabindex="0" role="group" aria-label="Solar history. Arrow keys inspect readings. Shift and arrow keys pan. Plus and minus zoom. Zero resets." aria-describedby="solarChartNavigationHint"><svg id="solarChart" viewBox="0 0 720 190" preserveAspectRatio="none" role="img" aria-label="Solar history chart"></svg><p id="solarChartEmpty" class="solar-chart-empty">No chart readings yet.</p></div></div>
+        <div class="solar-chart-xaxis" aria-hidden="true"><span id="solarChartStart">00:00</span><span id="solarChartMiddle">12:00</span><span id="solarChartEnd">24:00</span></div>
+        <div class="solar-chart-navigation" role="group" aria-label="Solar chart navigation">
+          <button id="solarPanEarlier" type="button" aria-label="Pan solar chart earlier" title="Earlier" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg></button>
+          <button id="solarZoomOut" type="button" aria-label="Zoom out solar chart" title="Zoom out" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+          <button id="solarZoomReset" type="button" aria-label="Reset solar chart zoom" disabled>Reset</button>
+          <button id="solarZoomIn" type="button" aria-label="Zoom in solar chart" title="Zoom in" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button>
+          <button id="solarPanLater" type="button" aria-label="Pan solar chart later" title="Later" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 6 6 6-6 6"/></svg></button>
         </div>
-        <p id="solarDayNote" class="solar-note">Awaiting recorded intervals.</p>
+        <input id="solarChartScrubber" class="solar-chart-scrubber" type="range" min="0" max="287" value="0" step="1" aria-label="Inspect a time on the solar chart" hidden>
+        <div id="solarChartInspect" class="solar-chart-inspect" aria-live="polite">No recorded readings.</div>
+        <div class="solar-chart-footer"><p id="solarHistoryNote" class="solar-note">AEST · gaps unfilled</p><p id="solarChartNavigationHint" class="solar-note">Pinch or use +/− to zoom · drag to pan</p></div>
+      </section>
+      <section class="solar-panel solar-log-panel" id="solarPanelLog" role="tabpanel" aria-labelledby="solarTabLog" tabindex="0" hidden>
+        <div class="solar-log-heading"><p>30 days · AUD estimates</p><button type="button" id="solarDownload" class="solar-download" aria-label="Download daily solar CSV" disabled>CSV ↓</button></div>
+        <div class="solar-table-wrap" role="region" aria-label="Daily solar log, scroll for all rows and columns" tabindex="0"><table class="solar-table"><thead><tr><th scope="col">Date</th><th scope="col">Bought kWh</th><th scope="col">Sold kWh</th><th scope="col">Grid cost</th><th scope="col">Credit</th><th scope="col">Supply</th><th scope="col">Net cost</th><th scope="col">Coverage</th></tr></thead><tbody id="solarLogBody"><tr><td colspan="8">No daily readings yet.</td></tr></tbody></table></div>
+        <p class="solar-note">Full daily supply included. Partial days exclude missing intervals.</p>
+      </section>
+      <section class="solar-panel solar-details-panel" id="solarPanelDetails" role="tabpanel" aria-labelledby="solarTabDetails" tabindex="0" hidden>
+        <div class="solar-rate-grid"><div><span>Grid import</span><strong id="solarRateImport">–</strong></div><div><span>Solar export</span><strong id="solarRateExport">–</strong></div><div><span>Daily supply</span><strong id="solarRateSupply">–</strong></div></div>
+        <p class="solar-note" id="solarRatesNote">Tariff unavailable.</p>
+        <p class="solar-method"><strong>Net cost</strong> = grid cost − export credit + full daily supply. Estimates use recorded power and exclude missing intervals. The retailer's meter determines the bill.</p>
+        <p class="solar-method">The live $/hour value reflects current usage. Readings refresh each minute and charts every 5 minutes. All times are AEST.</p>
+        <div class="solar-technical"><div class="solar-flow"><span class="solar-label">PV generation · DC</span><strong id="solarPvPower">–</strong></div><div class="solar-flow"><span class="solar-label">Grid rate now</span><strong id="solarGridMoney">–</strong><small id="solarHomeSource"></small></div><div id="solarBatteryMetric" class="solar-flow" hidden><span id="solarBatteryLabel" class="solar-label">Battery charge</span><strong id="solarBatteryPower">–</strong><small id="solarBatterySoc"></small></div></div>
+        <p id="solarDayDetail" class="solar-note">Awaiting recorded intervals.</p><p id="solarObservedDetail" class="solar-note">No reading received.</p><p id="solarTodayNote" class="solar-note">No daily counter readings.</p><p id="solarEnergyThrough" class="solar-note" hidden></p>
       </section>
     </div>
-    <div class="solar-workspace">
-      <div class="solar-view-tabs" role="tablist" aria-label="Solar data view"><button type="button" id="solarTabChart" role="tab" aria-controls="solarPanelChart" aria-selected="true" tabindex="0">Chart</button><button type="button" id="solarTabLog" role="tab" aria-controls="solarPanelLog" aria-selected="false" tabindex="-1">Daily log</button><button type="button" id="solarTabDetails" role="tab" aria-controls="solarPanelDetails" aria-selected="false" tabindex="-1">Details</button></div>
-      <div class="solar-panel-stack">
-        <section class="solar-panel solar-history" id="solarPanelChart" role="tabpanel" aria-labelledby="solarTabChart" tabindex="0">
-          <div class="solar-history-header"><div class="solar-ranges" role="group" aria-label="Chart period"><button type="button" id="solarRangeToday" aria-pressed="true">Today</button><button type="button" id="solarRange7" aria-pressed="false">7 days</button><button type="button" id="solarRange30" aria-pressed="false">30 days</button></div><label id="solarChartMetricLabel" class="solar-chart-metric" hidden><span class="solar-visually-hidden">Chart measure</span><select id="solarChartMetric"><option value="cost">Net cost</option><option value="energy">Bought / sold</option></select></label></div>
-          <div class="solar-chart-toolbar"><div class="solar-chart-legend" id="solarChartLegend"><span><i class="solar-dot-generation"></i>Solar</span><span><i class="solar-dot-home"></i>House</span></div><div class="solar-chart-context"><span id="solarChartWindow" class="solar-chart-window">24h</span><span id="solarChartSubtitle" class="solar-chart-subtitle">5-min mean</span></div></div>
-          <div class="solar-chart-frame"><div class="solar-chart-yaxis" aria-hidden="true"><span id="solarChartMax">kW</span><span id="solarChartMid"></span><span id="solarChartMin">0</span></div><div class="solar-chart-plot" id="solarChartPlot" tabindex="0" role="group" aria-label="Solar history. Arrow keys inspect readings. Shift and arrow keys pan. Plus and minus zoom. Zero resets." aria-describedby="solarChartNavigationHint"><svg id="solarChart" viewBox="0 0 720 190" preserveAspectRatio="none" role="img" aria-label="Solar history chart"></svg><p id="solarChartEmpty" class="solar-chart-empty">No chart readings yet.</p></div></div>
-          <div class="solar-chart-xaxis" aria-hidden="true"><span id="solarChartStart">00:00</span><span id="solarChartMiddle">12:00</span><span id="solarChartEnd">24:00</span></div>
-          <div class="solar-chart-navigation" role="group" aria-label="Solar chart navigation">
-            <button id="solarPanEarlier" type="button" aria-label="Pan solar chart earlier" title="Earlier" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg></button>
-            <button id="solarZoomOut" type="button" aria-label="Zoom out solar chart" title="Zoom out" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
-            <button id="solarZoomReset" type="button" aria-label="Reset solar chart zoom" disabled>Reset</button>
-            <button id="solarZoomIn" type="button" aria-label="Zoom in solar chart" title="Zoom in" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button>
-            <button id="solarPanLater" type="button" aria-label="Pan solar chart later" title="Later" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 6 6 6-6 6"/></svg></button>
-          </div>
-          <input id="solarChartScrubber" class="solar-chart-scrubber" type="range" min="0" max="287" value="0" step="1" aria-label="Inspect a time on the solar chart" hidden>
-          <div id="solarChartInspect" class="solar-chart-inspect" aria-live="polite">No recorded readings.</div>
-          <div class="solar-chart-footer"><p id="solarHistoryNote" class="solar-note">AEST · gaps unfilled</p><p id="solarChartNavigationHint" class="solar-note">Pinch or scroll to zoom · drag to pan</p></div>
-        </section>
-        <section class="solar-panel solar-log-panel" id="solarPanelLog" role="tabpanel" aria-labelledby="solarTabLog" tabindex="0" hidden>
-          <div class="solar-log-heading"><p>30 days · AUD estimates</p><button type="button" id="solarDownload" class="solar-download" aria-label="Download daily solar CSV" disabled>CSV ↓</button></div>
-          <div class="solar-table-wrap" role="region" aria-label="Daily solar log, scroll for all rows and columns" tabindex="0"><table class="solar-table"><thead><tr><th scope="col">Date</th><th scope="col">Bought kWh</th><th scope="col">Sold kWh</th><th scope="col">Grid cost</th><th scope="col">Credit</th><th scope="col">Supply</th><th scope="col">Net cost</th><th scope="col">Coverage</th></tr></thead><tbody id="solarLogBody"><tr><td colspan="8">No daily readings yet.</td></tr></tbody></table></div>
-          <p class="solar-note">Full daily supply included. Partial days exclude missing intervals.</p>
-        </section>
-        <section class="solar-panel solar-details-panel" id="solarPanelDetails" role="tabpanel" aria-labelledby="solarTabDetails" tabindex="0" hidden>
-          <div class="solar-rate-grid"><div><span>Grid import</span><strong id="solarRateImport">–</strong></div><div><span>Solar export</span><strong id="solarRateExport">–</strong></div><div><span>Daily supply</span><strong id="solarRateSupply">–</strong></div></div>
-          <p class="solar-note" id="solarRatesNote">Tariff unavailable.</p>
-          <p class="solar-method"><strong>Net cost</strong> = grid cost − export credit + full daily supply. Power-based estimates; missing intervals are excluded. The retailer's meter determines the bill.</p>
-          <p class="solar-method">Live $/hour is the current rate, not a forecast. Live readings refresh each minute; charts every 5 minutes. All times are AEST.</p>
-          <div class="solar-technical"><div class="solar-flow"><span class="solar-label">PV generation · DC</span><strong id="solarPvPower">–</strong></div><div class="solar-flow"><span class="solar-label">Grid rate now</span><strong id="solarGridMoney">–</strong><small id="solarHomeSource"></small></div><div id="solarBatteryMetric" class="solar-flow" hidden><span id="solarBatteryLabel" class="solar-label">Battery charge</span><strong id="solarBatteryPower">–</strong><small id="solarBatterySoc"></small></div></div>
-          <p id="solarDayDetail" class="solar-note">Awaiting recorded intervals.</p><p id="solarObservedDetail" class="solar-note">No reading received.</p><p id="solarTodayNote" class="solar-note">No daily counter readings.</p><p id="solarEnergyThrough" class="solar-note" hidden></p>
-        </section>
-      </div>
-    </div>
-  </div>
+  </details>
 </section>
 <div class="power-pair">
 <section id="stationPower" aria-labelledby="stationPowerTitle" class="panel-card section-card maintenance-card layout-power current-power power-module">
   <header class="section-header station-power-header">
     <div class="station-power-title">
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="7" width="17" height="13" rx="2"/><path d="M8 7V4h8v3M12 11l-2 4h4l-2 3"/></svg>
-      <div><h2 id="stationPowerTitle" class="section-title">Weather Station Power</h2><p class="station-power-subtitle">Logger and sensors</p></div>
+      <h2 id="stationPowerTitle" class="section-title">Weather Station Power</h2>
     </div>
     <div class="solar-state"><span id="stationSupplyState" class="solar-badge" role="status">WAITING</span><span class="solar-observed" id="stationSupplyAge"></span></div>
   </header>
   <div class="pc-overview"></div>
   <details class="pc-diagnostics">
-    <summary>Readings and detailed history</summary>
+    <summary>Charts and readings</summary>
+    <div class="pc-day-chart"></div>
   <div class="metric-list" aria-label="Weather station power readings">
     <div class="metric-row" data-power="battery"><span class="metric-label"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="12" rx="2"/><path d="M8 7V4h8v3M9 13h6"/></svg>Battery</span><span class="metric-value" id="batteryVal">--</span></div>
     <div class="metric-row" data-power="panel"><span class="metric-label"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2m-13-7 2 2m10 10 2 2"/></svg>Solar panel</span><span class="metric-value" id="solarPanelVal">--</span></div>
@@ -1743,13 +1789,14 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outlin
   <header class="yard-power-header">
     <div class="yard-power-title">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m13 2-3 8h6l-5 12 1-9H7l6-11Z"/></svg>
-      <div><h2 id="yardPowerTitle" class="section-title">Yard Power</h2><p class="yard-power-subtitle">Tank pump and yard lighting</p></div>
+      <h2 id="yardPowerTitle" class="section-title">Yard Power</h2>
     </div>
     <div class="yard-power-state"><span class="yard-power-status" id="yardPowerStatus" data-state="waiting" role="status">WAITING</span><span class="yard-power-age" id="yardPowerAge">No reading</span></div>
   </header>
   <div class="pc-overview"></div>
   <details class="pc-diagnostics">
-    <summary>Readings and detailed history</summary>
+    <summary>Charts and readings</summary>
+    <div class="pc-day-chart"></div>
   <div class="yard-power-grid" aria-label="Yard Power measurements">
     <div class="yard-power-metric" data-yard-metric="battery"><span class="yard-power-label"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="12" rx="2"/><path d="M8 7V4h8v3m-7 6h6"/></svg>Battery voltage</span><div class="yard-power-reading"><strong id="yardBatteryV">–</strong><small>V</small></div></div>
     <div class="yard-power-metric" data-yard-metric="panel"><span class="yard-power-label"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2m-13-7 2 2m10 10 2 2m0-14-2 2M7 17l-2 2"/></svg>PV voltage</span><div class="yard-power-reading"><strong id="yardPvV">–</strong><small>V</small></div></div>
@@ -1766,7 +1813,7 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outlin
     <div class="yard-power-legend"><span class="yard-legend-battery">Battery · V</span><span class="yard-legend-panel">PV · V</span><span class="yard-legend-solar">Solar · W</span><span class="yard-legend-load">Load · W</span></div>
     <details class="yard-power-method"><summary>About these readings</summary><p>Battery is green from 12.9 V and amber below. Below 13.8 V, green means charging exceeds the measured load. Red means the measured load has exceeded charging for five minutes in daylight. Overnight draw is neutral. Controller load excludes any inverter connected directly to the battery. Historical gaps are not interpolated. Data is informational only.</p></details>
   </div>
-  <p class="pc-method">The balance uses charging output less controller load. When output is unavailable, the estimate uses battery voltage × charging current. Day totals use paired observations only.</p>
+  <p class="pc-method">The controller supplies the tank pump and yard lighting. Balance is charging output less controller load. When output is unavailable, the estimate uses battery voltage × charging current. Day totals use paired observations only.</p>
   </details>
 </section>
 </div>
@@ -2651,18 +2698,6 @@ document.addEventListener('visibilitychange', () => {
 
         document.body.classList.toggle("layout-landscape", layout === "landscape");
         document.body.classList.toggle("layout-portrait", layout === "portrait");
-        // Reuse the live card so its readings and history controls survive layout changes.
-        const soil = document.getElementById("soilProfile");
-        const weather = document.getElementById("weatherData");
-        const content = weather?.querySelector(".content-layout");
-        const primary = content?.querySelector(".layout-primary");
-        if (soil && weather && content && primary) {
-          if (layout === "landscape" && soil.parentElement !== content) {
-            primary.after(soil);
-          } else if (layout === "portrait" && weather.nextElementSibling !== soil) {
-            weather.after(soil);
-          }
-        }
         updateButtons(layout);
 
         if (persist) {

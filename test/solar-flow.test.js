@@ -48,7 +48,8 @@ test('the controller stops motion on expiry or outages and marks the retained ob
   assert.equal(nodes.solarFlows['data-solar'], 'unknown');
   assert.equal(nodes.solarAcPower.textContent, '3.20 kW');
   assert.equal(nodes.solarMessage.hidden, true);
-  assert.equal(nodes.solarStatus.hidden, true);
+  assert.equal(nodes.solarStatus.hidden, false);
+  assert.equal(nodes.solarStatus.textContent, 'STALE');
   assert.match(faults.at(-1).message, /no fresh readings.*18 Dec.*01:30.*AEST/);
   now = Date.parse(time);
   for (const outage of [null, { status: 'stale', current }, { status: 'unavailable', current }, { status: 'fresh', current: null }]) {

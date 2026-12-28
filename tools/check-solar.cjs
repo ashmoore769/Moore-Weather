@@ -114,7 +114,7 @@ async function liveReadingColours(page, expected) {
 async function layout(page, width, context, { notice = false } = {}) {
   const result = await page.evaluate(() => {
     const card = document.querySelector('#homeSolar'), rect = card.getBoundingClientRect();
-    const children = [...card.querySelectorAll('.solar-header,.solar-main,.solar-reading,.solar-flow,.solar-note,.solar-message,.solar-hero,.solar-day-grid,.solar-history,.solar-history-header,.solar-chart-toolbar,.solar-chart-inspect,[role="tablist"],[role="tabpanel"]')]
+    const children = [...card.querySelectorAll('.solar-header,.solar-workspace > summary,.solar-day-metric,.solar-main,.solar-reading,.solar-flow,.solar-note,.solar-message,.solar-hero,.solar-day-grid,.solar-history,.solar-history-header,.solar-chart-toolbar,.solar-chart-inspect,[role="tablist"],[role="tabpanel"]')]
       // Visually clipped accessibility hints are deliberately 1px wide; only
       // rendered content can create visible layout overflow.
       .filter(element => element.getBoundingClientRect().height > 0 && getComputedStyle(element).clipPath === 'none')
@@ -125,12 +125,13 @@ async function layout(page, width, context, { notice = false } = {}) {
     const chart = card.querySelector('#solarChart').getBoundingClientRect();
     const plot = card.querySelector('#solarChartPlot').getBoundingClientRect();
     const axis = card.querySelector('.solar-chart-xaxis').getBoundingClientRect();
-    return { left: rect.left, right: rect.right, height: rect.height, documentWidth: document.documentElement.scrollWidth, children, panels,
+    return { open: card.querySelector('#solarWorkspace').open, left: rect.left, right: rect.right, height: rect.height, documentWidth: document.documentElement.scrollWidth, children, panels,
       chart: { height: chart.height, bottom: chart.bottom, plotBottom: plot.bottom, axisTop: axis.top } };
   });
-  // These generous maximums guard the intended reduction from the previous
-  // 1,200–1,500px card without tying the tests to individual CSS pixel values.
-  const limit = (width >= 900 ? 600 : width >= 361 ? 850 : 920) + (notice ? 100 : 0);
+  // The default overview must stand alone. Opening one chart, log or details
+  // pane adds a bounded workspace, including its tab strip.
+  const compactLimit = width >= 900 ? 400 : width >= 361 ? 470 : 510;
+  const limit = compactLimit + (result.open ? (width >= 900 ? 460 : 420) : 0) + (notice ? 100 : 0);
   heightMetrics.push({ context, width, height: Math.round(result.height * 10) / 10, limit,
     panels: result.panels.filter(panel => !panel.hidden).map(panel => ({ id: panel.id, height: Math.round(panel.height * 10) / 10 })) });
   assert.ok(result.left >= 0 && result.right <= width + 1, JSON.stringify(result));
@@ -293,9 +294,10 @@ async function chartNavigation(page, width, reviewName) {
     await plot.scrollIntoViewIfNeeded();
     const box = await plot.boundingBox();
     await page.mouse.move(box.x + box.width * .5, box.y + box.height * .5);
+    const oldScroll = await page.evaluate(() => window.scrollY);
     await page.mouse.wheel(0, -160);
-    await page.waitForFunction(() => Number(document.querySelector('#solarChartPlot').dataset.windowSpan) < 86400000);
-    await page.locator('#solarZoomReset').click();
+    await page.waitForFunction(previous => window.scrollY < previous - 10, oldScroll);
+    near((await chartWindow(page)).span, original.span, 'scrolling the dashboard over a plot leaves its zoom unchanged');
   }
 }
 
@@ -418,9 +420,18 @@ async function touchNavigation(page, context, engine) {
             assert.match(await page.locator('#solarLiveMoney').textContent(), /\$0.18\/hr/);
             assert.match(await page.locator('#solarDayNote').textContent(), /85%/);
             assert.equal(await page.locator('#solarTodaySupply').textContent(), 'Net grid −$0.21\nSupply $1.81');
+            const reviewName = `solar-${engine.name()}-${width}-dark-system-${theme}`;
+            const disclosure = page.locator('#solarWorkspace > summary');
+            assert.equal(await page.locator('#solarWorkspace').getAttribute('open'), null);
+            assert.equal(await page.locator('#solarPanelChart').isVisible(), false);
+            for (const id of ['solarFlows', 'solarTodayNet', 'solarDayCoverage']) {
+              assert.equal(await page.locator('#' + id).isVisible(), true);
+            }
+            await layout(page, width, reviewName + '-compact');
+            await page.locator('#homeSolar').screenshot({ path: path.join(screenshotRoot, reviewName + '-compact.png'), animations: 'disabled' });
+            await disclosure.press('Enter');
             assert.equal(await page.locator('#solarChartEmpty').isVisible(), false);
             await liveReadingColours(page, ['good', 'cool', 'good']);
-            const reviewName = `solar-${engine.name()}-${width}-dark-system-${theme}`;
             await panelState(page, 'chart');
             await layout(page, width, reviewName + '-chart');
             await page.locator('#homeSolar').screenshot({ path: path.join(screenshotRoot, reviewName + '.png'), animations: 'disabled' });
@@ -510,7 +521,8 @@ async function touchNavigation(page, context, engine) {
             assert.equal(await page.locator('#solarPvPower').textContent(), '0.00 kW');
             assert.equal(await page.locator('#solarObserved').textContent(), observed);
             assert.equal(await page.locator('#solarMessage').isVisible(), false);
-            assert.equal(await page.locator('#solarStatus').isVisible(), false);
+            assert.equal(await page.locator('#solarStatus').isVisible(), true);
+            assert.equal(await page.locator('#solarStatus').textContent(), 'STALE');
             assert.equal(await page.locator('#solarHeadline').textContent(), 'Last reading');
             await liveReadingColours(page, ['neutral', 'neutral', 'neutral']);
             await refresh(page, 'recovered');
@@ -523,6 +535,10 @@ async function touchNavigation(page, context, engine) {
             assert.equal(await page.locator('#solarCoverageBlock').isVisible(), false);
             await liveReadingColours(page, ['neutral', 'neutral', 'neutral']);
             await layout(page, width, reviewName + '-stale', { notice: true });
+            await disclosure.click();
+            assert.equal(await page.locator('#solarPanelChart').isVisible(), false);
+            assert.equal(await page.locator('#solarObserved').textContent(), '30m ago');
+            await layout(page, width, reviewName + '-compact-stale', { notice: true });
             await refresh(page, 'reset');
             assert.equal(await page.locator('#solarTodayEnergy').textContent(), '–');
             assert.equal(await page.locator('#solarTodayQuality').textContent(), 'Reset');

@@ -227,11 +227,10 @@ body.layout-landscape .dashboard-navigation { grid-area:navigation; min-width:0;
 @media(min-width:900px) {
   body.current-page.layout-landscape .content-layout {
     grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);
-    grid-template-areas:"primary visuals" "soil soil";
-    grid-template-rows:auto auto;
+    grid-template-areas:"primary visuals";
+    grid-template-rows:auto;
     gap:20px; align-items:start;
   }
-  body.current-page.layout-landscape .current-soil { grid-area:soil; margin:0; }
   body.current-page.layout-landscape .current-visuals { grid-area:visuals; display:flex; flex-direction:column; gap:20px; min-width:0; align-self:start; }
   body.current-page.layout-landscape .layout-radar { display:flex; flex-direction:column; }
   body.current-page.layout-landscape .radar-map-stage { aspect-ratio:4 / 3; height:auto; min-height:0; }
@@ -335,3 +334,58 @@ body.current-page.layout-landscape .layout-radar { flex:none; }
   }
 }
 
+
+/* Dashboard-only layout. Soil, forecast and the lower cards share the outer edge.
+   The instrument grid and its paired weather windows keep their own spacing. */
+.current-page .main-container { --section-gap:24px; --related-gap:14px; }
+.current-page #weatherData { margin-bottom:0; }
+.current-page .main-container > :is(#soilProfile,#forecastSummary,#localWater,#homeSolar) { margin:var(--section-gap) 0 0; }
+.current-page #stationReplay { margin:var(--related-gap) 0 0; }
+.current-page .power-pair { margin-top:var(--related-gap); gap:var(--related-gap); }
+.current-page #homeSolar[hidden] + .power-pair { margin-top:var(--section-gap); }
+.current-page .app-footer { padding-top:8px; }
+.current-page :is(#weatherData,#skycam,#radar,#soilProfile,#forecastSummary,#stationReplay,#localWater,#homeSolar,#stationPower) { scroll-margin-top:12px; }
+@media(max-width:650px) {
+  .current-page .main-container { --section-gap:18px; --related-gap:12px; }
+  .current-page .water-groups { gap:var(--related-gap); }
+  .current-page .app-footer { padding-bottom:max(4px,env(safe-area-inset-bottom,0px)); }
+}
+@media(min-width:601px) and (max-width:899px) {
+  body.current-page.layout-portrait .main-container { width:min(100% - clamp(16px, calc(10vw - 44px), 40px),780px); }
+}
+@media(min-width:1000px) and (max-width:1299px) {
+  body.current-page.layout-landscape .dashboard-masthead {
+    grid-template-areas:"identity navigation tools" "observation observation status";
+    grid-template-columns:minmax(200px,1fr) auto minmax(205px,1fr); gap:8px 16px;
+  }
+  body.current-page.layout-landscape .dashboard-navigation { align-self:center; }
+}
+@media(min-width:900px) and (max-width:1199px) {
+  .current-page .dashboard-tools .dashboard-tool-label { display:none; }
+  .current-page .dashboard-tools .dashboard-tool { padding-inline:0; }
+}
+/* A single, dismissible menu instead of another permanent navigation row. */
+.current-page .jump-button, #dashboardSections { display:none; }
+@supports selector(:popover-open) {
+  .current-page .dashboard-tools .jump-button { display:inline-flex; }
+  #dashboardSections:popover-open {
+    position:fixed; display:grid; inset:auto 10px auto auto; z-index:1; margin:0; box-sizing:border-box;
+    width:min(220px,100vw - 20px); max-height:calc(100dvh - 83px); padding:6px; overflow:auto;
+    background:var(--surface); color:var(--text); border:1px solid var(--border-strong);
+    border-radius:14px; box-shadow:0 12px 32px #0005;
+  }
+}
+#dashboardSections a {
+  display:flex; gap:10px; align-items:center; min-height:44px; padding:0 12px; font-size:13px;
+  font-weight:600; color:var(--text); text-decoration:none; border-radius:8px;
+}
+#dashboardSections a::after {
+  content:""; width:6px; height:6px; margin-left:auto; border:solid var(--muted);
+  border-width:1.5px 1.5px 0 0; transform:rotate(45deg);
+}
+#dashboardSections a:is(:hover,:focus-visible) { color:var(--accent); background:var(--surface-raised); }
+@media(max-width:359px) {
+  .current-page .dashboard-masthead { column-gap:4px; padding-inline:10px; }
+  .current-page .dashboard-tools { gap:0; }
+  .current-page .dashboard-tools .dashboard-tool { min-width:40px; }
+}

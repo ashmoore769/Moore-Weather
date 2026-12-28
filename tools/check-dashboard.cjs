@@ -871,19 +871,11 @@ async function soilProfileLayout(page) {
   });
   const {soil,weather,primary,forecast,rows}=geometry;
   assert.equal(geometry.count,1,'One soil card serves every layout');
-  if(geometry.landscape) {
-    assert.equal(geometry.nested,true,'Desktop soil sits within the current readings section');
-    const edge=geometry.radar.right;
-    assert.ok(Math.abs(soil.x-primary.x)<1 && Math.abs(soil.right-edge)<1,'Soil aligns with the dashboard grid');
-    assert.ok(Math.abs(soil.y-geometry.radar.bottom-20)<2,'No empty space below landscape radar');
-    assert.ok(Math.abs(soil.y-primary.bottom-20)<1,'Desktop soil follows the readings with the normal grid gap');
-    assert.ok(soil.bottom<=weather.bottom,'Desktop soil stays inside the current readings section');
-    assert.ok(forecast.y>=weather.bottom+12 && forecast.y<=weather.bottom+40,'Forecast follows the main section without a vacated soil-card gap');
-  } else {
-    assert.equal(geometry.nested,false,'Mobile and portrait soil remain an independent dashboard card');
-    assert.ok(Math.abs(soil.x-forecast.x)<1 && Math.abs(soil.width-forecast.width)<1,'Soil spans the same width as the standalone cards');
-    assert.ok(soil.y>=weather.bottom+12 && forecast.y>=soil.bottom+12,'Soil has clear separation from adjacent sections');
-  }
+  assert.equal(geometry.nested,false,'Soil stays between live weather and forecast at every width');
+  assert.ok(Math.abs(soil.x-forecast.x)<1 && Math.abs(soil.width-forecast.width)<1,'Soil shares the forecast card edges');
+  assert.ok(soil.y>=weather.bottom+12 && soil.y<=weather.bottom+25 && forecast.y>=soil.bottom+12 && forecast.y<=soil.bottom+25,
+    'Consistent section gaps without an empty row in the live readings');
+  if(geometry.landscape) assert.ok(Math.abs(geometry.radar.bottom-primary.bottom)<=3,'The live columns still end together');
   for(const {box,metrics} of rows) {
     assert.ok(box.x>=soil.x && box.right<=soil.right,'Soil depth row stays inside its card');
     for(const {box:metric,contents} of metrics) {
@@ -1198,14 +1190,28 @@ async function failurePaths(page, browserName) {
                 await page.waitForFunction(()=>document.body.classList.contains('layout-portrait') && !document.querySelector('#weatherData').contains(document.querySelector('#soilProfile')));
                 await soilProfileLayout(page);
                 await page.setViewportSize({width,height:960});
-                await page.waitForFunction(()=>document.body.classList.contains('layout-landscape') && document.querySelector('#weatherData').contains(document.querySelector('#soilProfile')));
+                await page.waitForFunction(()=>document.body.classList.contains('layout-landscape') && !document.querySelector('#weatherData').contains(document.querySelector('#soilProfile')));
                 await soilProfileLayout(page);
                 assert.equal(await page.evaluate(()=>window.__soilBeforeLayout.card===document.querySelector('#soilProfile') && window.__soilBeforeLayout.spark===document.querySelector('#soilProfile .history-spark')),true,'Layout changes retain the soil card and its existing sparkline nodes');
               }
               await page.locator('#soilTemp10Val').click(); await historyReady(page,'10m',24);
               assert.equal(requests.at(-1).metric,'soil-temp-10','Soil card retains history navigation in every layout');
               await page.locator('.history-close').click();
-              assert.match(await page.locator('#powerTrendLabel').textContent(), /24-hour/);
+              assert.equal(await page.locator('#stationPower .pc-day h3').innerText(), 'Last 24 hours');
+              assert.equal(await page.locator('#stationPower .pc-diagnostics').getAttribute('open'), null);
+              assert.equal(await page.locator('#stationPower .pc-plot').isVisible(), false);
+              assert.deepEqual(await page.locator('.main-container > :is(#weatherData,#soilProfile,#forecastSummary,#stationReplay,#localWater,#homeSolar,.power-pair)').evaluateAll(nodes =>
+                nodes.map(n=>n.id || n.className)), ['weatherData','soilProfile','forecastSummary','stationReplay','localWater','homeSolar','power-pair']);
+              for (const group of ['damLevels','riverLevels']) {
+                const info = page.locator('#' + group + ' .water-site-details');
+                await info.locator('summary').click();
+                assert.equal(await info.locator('dl').isVisible(), true);
+                await info.locator('summary').click();
+              }
+              await page.locator('.jump-button').click();
+              await page.locator('#dashboardSections a[href="#soilProfile"]').click();
+              assert.equal(await page.locator('#dashboardSections').isVisible(), false);
+              assert.equal(new URL(page.url()).hash, '#soilProfile');
               assert.match(await page.locator('#tempVal').locator('xpath=ancestor::*[contains(@class,"temp-hero")]').locator('.history-spark-caption').textContent(), /24 hours/);
               for (const [mm, inches] of [['25.4', '(1.00 in)'], ['0.0', '(0.00 in)'], ['--', ''], ['225.0', '(8.86 in)']]) {
                 await page.evaluate(mm => document.querySelector('#rainSince9Val').textContent = mm, mm);

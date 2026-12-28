@@ -60,6 +60,9 @@
   const formatTime = new Intl.DateTimeFormat('en-AU', {
     timeZone: 'Australia/Brisbane', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
   });
+  const liveTime = new Intl.DateTimeFormat('en-AU', {
+    timeZone: 'Australia/Brisbane', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+  });
   const clock = value => {
     const timestamp = Date.parse(value || '');
     return Number.isFinite(timestamp) ? formatTime.format(timestamp) + ' AEST' : '–';
@@ -175,9 +178,8 @@
     card.dataset.state = status.dataset.state = state;
     status.hidden = !fresh;
     status.textContent = fresh ? 'LIVE' : '';
-    const ageMin = Math.floor(diff / 60000);
     const stamp = current ? clock(current.observedAt) : '–';
-    age.textContent = fresh ? (ageMin < 1 ? 'Just updated' : ageMin + ' min ago')
+    age.textContent = fresh ? liveTime.format(observed) + ' AEST'
       : current ? (state === 'unavailable' ? 'Offline' : 'Stale') + ' · Last reading ' + stamp : 'Waiting';
     age.title = current ? 'Observed ' + stamp : '';
     summary.hidden = true;
