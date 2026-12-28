@@ -360,7 +360,11 @@ body.current-page.layout-landscape .layout-radar { flex:none; }
   }
   body.current-page.layout-landscape .dashboard-navigation { align-self:center; }
 }
-@media(min-width:900px) and (max-width:1199px) {
+/* Keep the navigation centred and give all three tools enough space for
+   a single line. The full toolbar takes about 360px in the right column. */
+.current-page .dashboard-tools .dashboard-tool svg { flex-shrink:0; }
+.current-page .dashboard-tools .dashboard-tool-label { white-space:nowrap; }
+@media(min-width:900px) and (max-width:1359px) {
   .current-page .dashboard-tools .dashboard-tool-label { display:none; }
   .current-page .dashboard-tools .dashboard-tool { padding-inline:0; }
 }

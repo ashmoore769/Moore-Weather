@@ -1189,6 +1189,18 @@ async function failurePaths(page, browserName) {
                 await page.setViewportSize({width:393,height:960});
                 await page.waitForFunction(()=>document.body.classList.contains('layout-portrait') && !document.querySelector('#weatherData').contains(document.querySelector('#soilProfile')));
                 await soilProfileLayout(page);
+                for (const laptop of [1200,1280,1360]) {
+                  await page.setViewportSize({width:laptop,height:960});
+                  await page.waitForFunction(()=>document.body.classList.contains('layout-landscape'));
+                  const toolbar = await page.locator('.dashboard-tools .dashboard-tool').evaluateAll(tools =>
+                    tools.map(tool => {
+                      const icon = tool.querySelector('svg').getBoundingClientRect();
+                      const label = tool.querySelector('.dashboard-tool-label').getBoundingClientRect();
+                      return { iconWidth:icon.width, labelHeight:label.height, overflow:tool.scrollWidth-tool.clientWidth };
+                    }));
+                  assert.ok(toolbar.length >= 3 && toolbar.every(item => item.iconWidth >= 18 && item.labelHeight <= 20 && item.overflow <= 1),
+                    'Dashboard tools must keep their icons and single-line labels at ' + laptop + 'px: ' + JSON.stringify(toolbar));
+                }
                 await page.setViewportSize({width,height:960});
                 await page.waitForFunction(()=>document.body.classList.contains('layout-landscape') && !document.querySelector('#weatherData').contains(document.querySelector('#soilProfile')));
                 await soilProfileLayout(page);
