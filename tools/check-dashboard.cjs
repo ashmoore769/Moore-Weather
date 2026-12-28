@@ -600,6 +600,10 @@ async function windCompassMotion(page) {
   const vane = compass.locator('#windVane');
   const clear = () => [...document.querySelectorAll('#windDrift path')].every(p => +getComputedStyle(p).opacity === 0);
   const wind = speed => page.evaluate(csv => updateWeatherData(csv), currentRecord({0:speed, 1:90}));
+  const dueWest = node => {
+    const {a,b} = node.getScreenCTM();
+    return Math.abs(a) < .001 && b > 0;
+  };
   // Test the rendered arc, including its SVG and CSS transforms. An easterly
   // blows west, so the midpoint belongs on the left edge of the 88-unit face.
   async function checkBearing() {
@@ -616,15 +620,17 @@ async function windCompassMotion(page) {
     await compass.scrollIntoViewIfNeeded();
     await wind(0);
     await page.emulateMedia({reducedMotion:'reduce'});
-    await wind(14);
+    await page.waitForFunction(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
     await page.waitForFunction(clear);
+    await wind(14);
     assert.equal(await needle.getAttribute('visibility'), 'visible');
+    // Calm already cleared the streaks. In WebKit that alone can pass
+    // before the SVG matrix has been painted for the new observation.
+    assert.equal(await needle.evaluate(node => node.getAnimations().length), 0, 'No bearing transition in reduced motion');
+    await page.waitForFunction(dueWest, await needle.elementHandle(), {timeout:2000});
+    assert.ok(await page.evaluate(clear), 'No wind streaks in reduced motion');
     await checkBearing();
     assert.equal(await compass.locator('#windDrift path').count(), 4);
-    const dueWest = node => {
-      const {a,b} = node.getScreenCTM();
-      return Math.abs(a) < .001 && b > 0;
-    };
     assert.ok(await vane.evaluate(dueWest), 'Reduced motion keeps the vane due west');
 
     await page.emulateMedia({reducedMotion:'no-preference'});
