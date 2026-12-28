@@ -35,6 +35,15 @@
     transition:transform .6s cubic-bezier(.22,.76,.26,1);
   }
 }
+@media (prefers-reduced-motion:reduce) {
+  /* The page-wide .01ms transition still schedules a frame at the old
+     angle. Apply readings directly, including the first one after calm. */
+  :is(#windCompass,.reading-dial,.extra-graphic),
+  :is(#windCompass,.reading-dial,.extra-graphic) * {
+    transition:none !important;
+    animation:none !important;
+  }
+}
 .bearing-body { position:relative; }
 #windCompass { display:block; width:82px; height:82px; color:var(--muted); position:absolute; right:0; top:-17px; pointer-events:none; }
 #windCompass text { letter-spacing:0; }
