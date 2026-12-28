@@ -240,8 +240,9 @@ async function checkOverviews(page, width) {
   const pair = page.locator('#localWater + #homeSolar + .power-pair');
   assert.deepEqual(await pair.locator(':scope > section').evaluateAll(cards => cards.map(card => card.id)),
     ['stationPower', 'yardPower'], 'Home Solar is followed by the station and yard pair');
-  assert.equal(await page.locator('#solarWorkspace').evaluate(el => el.open), false,
-    'Home Solar starts with its chart and log collapsed');
+  assert.equal(await page.locator('#homeSolar #solarChartPlot').isVisible(), true,
+    'Home Solar exposes its chart alongside the compact power cards');
+  assert.equal(await page.locator('#homeSolar #solarPanelLog').isVisible(), false);
   for (const id of ['stationPower', 'yardPower']) {
     const card = pair.locator('#' + id);
     const details = card.locator('details.pc-diagnostics');

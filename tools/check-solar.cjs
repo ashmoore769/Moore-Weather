@@ -111,10 +111,10 @@ async function liveReadingColours(page, expected) {
   assert.deepEqual(actual.series, fixed, 'live numeric conditions must not recolour the recorded chart series');
   assert.deepEqual(actual.legend, fixed, 'chart legend colours remain aligned with their fixed series');
 }
-async function layout(page, width, context, { notice = false } = {}) {
+async function layout(page, width, context, { notice = false, extraControls = false } = {}) {
   const result = await page.evaluate(() => {
     const card = document.querySelector('#homeSolar'), rect = card.getBoundingClientRect();
-    const children = [...card.querySelectorAll('.solar-header,.solar-workspace > summary,.solar-day-metric,.solar-main,.solar-reading,.solar-flow,.solar-note,.solar-message,.solar-hero,.solar-day-grid,.solar-history,.solar-history-header,.solar-chart-toolbar,.solar-chart-inspect,[role="tablist"],[role="tabpanel"]')]
+    const children = [...card.querySelectorAll('.solar-header,.solar-summary,.solar-workspace,.solar-day-metric,.solar-main,.solar-reading,.solar-flow,.solar-note,.solar-message,.solar-hero,.solar-day-grid,.solar-history,.solar-view-header,.solar-history-header,.solar-chart-toolbar,.solar-chart-controls,.solar-chart-navigation,.solar-chart-inspect,[role="tablist"],[role="tabpanel"]')]
       // Visually clipped accessibility hints are deliberately 1px wide; only
       // rendered content can create visible layout overflow.
       .filter(element => element.getBoundingClientRect().height > 0 && getComputedStyle(element).clipPath === 'none')
@@ -122,16 +122,18 @@ async function layout(page, width, context, { notice = false } = {}) {
         width: element.clientWidth, scroll: element.scrollWidth }));
     const panels = [...card.querySelectorAll('[role="tabpanel"]')].map(element => ({ id: element.id,
       hidden: element.hidden, height: element.getBoundingClientRect().height, contentHeight: element.scrollHeight }));
-    const chart = card.querySelector('#solarChart').getBoundingClientRect();
-    const plot = card.querySelector('#solarChartPlot').getBoundingClientRect();
-    const axis = card.querySelector('.solar-chart-xaxis').getBoundingClientRect();
-    return { open: card.querySelector('#solarWorkspace').open, left: rect.left, right: rect.right, height: rect.height, documentWidth: document.documentElement.scrollWidth, children, panels,
-      chart: { height: chart.height, bottom: chart.bottom, plotBottom: plot.bottom, axisTop: axis.top } };
+    const bounds = selector => {
+      const { left, right, top, bottom, width, height } = card.querySelector(selector).getBoundingClientRect();
+      return { left, right, top, bottom, width, height };
+    };
+    return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, height: rect.height, documentWidth: document.documentElement.scrollWidth, children, panels,
+      hero: bounds('#solarHero'), flows: bounds('#solarFlows'), totals: bounds('.solar-day-grid'),
+      workspace: bounds('#solarWorkspace'), plot: bounds('#solarChartPlot'), chart: bounds('#solarChart'), axis: bounds('.solar-chart-xaxis') };
   });
-  // The default overview must stand alone. Opening one chart, log or details
-  // pane adds a bounded workspace, including its tab strip.
-  const compactLimit = width >= 900 ? 400 : width >= 361 ? 470 : 510;
-  const limit = compactLimit + (result.open ? (width >= 900 ? 460 : 420) : 0) + (notice ? 100 : 0);
+  // A chart is part of the initial card. Log, details and multi-day controls
+  // may use a little more height, but their content must stay bounded.
+  const defaultLimit = width >= 900 ? 480 : width >= 361 ? 850 : 880;
+  const limit = defaultLimit + (extraControls ? 70 : 0) + (notice ? 100 : 0);
   heightMetrics.push({ context, width, height: Math.round(result.height * 10) / 10, limit,
     panels: result.panels.filter(panel => !panel.hidden).map(panel => ({ id: panel.id, height: Math.round(panel.height * 10) / 10 })) });
   assert.ok(result.left >= 0 && result.right <= width + 1, JSON.stringify(result));
@@ -141,15 +143,31 @@ async function layout(page, width, context, { notice = false } = {}) {
     assert.ok(child.scroll <= child.width + 1, 'solar content overflows: ' + JSON.stringify(child));
   }
   assert.ok(result.height <= limit, `Solar card is not compact at ${context}: ${result.height.toFixed(1)}px exceeds ${limit}px`);
-  if (result.chart.height > 0) {
-    assert.ok(result.chart.bottom <= result.chart.plotBottom + 1, 'SVG must stay within its allocated plot: ' + JSON.stringify(result.chart));
-    assert.ok(result.chart.plotBottom <= result.chart.axisTop + 1, 'time labels must remain below the plot: ' + JSON.stringify(result.chart));
+  const { hero, flows, totals, workspace, plot, chart, axis } = result;
+  for (const item of [hero, flows, totals, workspace]) {
+    assert.ok(item.width > 0 && item.height > 0 && item.top >= result.top - 1 && item.bottom <= result.bottom + 1,
+      context + ' has hidden or clipped content: ' + JSON.stringify(item));
+  }
+  assert.ok(hero.bottom <= flows.top + 1 && flows.bottom <= totals.top + 1, context + ' live figures and totals overlap');
+  if (width >= 900) {
+    assert.ok(Math.max(hero.right, flows.right, totals.right) <= workspace.left + 1 &&
+      workspace.top < flows.bottom && workspace.bottom > flows.top, context + ' needs live readings on the left and history beside them');
+  } else {
+    assert.ok(totals.bottom <= workspace.top + 1, context + ' should stack history below the live readings');
+  }
+  if (!result.panels.find(panel => panel.id === 'solarPanelChart').hidden) {
+    assert.ok(plot.width >= workspace.width * .65 && plot.height >= 100, context + ' needs a readable chart: ' + JSON.stringify(plot));
+    assert.ok(plot.left >= workspace.left - 1 && plot.right <= workspace.right + 1 &&
+      plot.top >= workspace.top - 1 && axis.bottom <= workspace.bottom + 1, context + ' chart or axis is outside its panel');
+    assert.ok(chart.height > 0 && chart.width > 0 && chart.bottom <= plot.bottom + 1, context + ' SVG must fit its plot');
+    assert.ok(plot.bottom <= axis.top + 1, context + ' time labels must remain below the plot');
   }
   return result;
 }
 
 const panelIds = { chart: ['solarTabChart', 'solarPanelChart'], log: ['solarTabLog', 'solarPanelLog'], details: ['solarTabDetails', 'solarPanelDetails'] };
 async function panelState(page, selected, keyboard = false) {
+  assert.equal(await page.locator('#solarPeriodControls').isVisible(), selected === 'chart', 'period controls belong to the chart only');
   for (const [name, [tabId, panelId]] of Object.entries(panelIds)) {
     const tab = page.locator('#' + tabId), panel = page.locator('#' + panelId), active = name === selected;
     assert.equal(await tab.getAttribute('role'), 'tab');
@@ -421,20 +439,22 @@ async function touchNavigation(page, context, engine) {
             assert.match(await page.locator('#solarDayNote').textContent(), /85%/);
             assert.equal(await page.locator('#solarTodaySupply').textContent(), 'Net grid −$0.21\nSupply $1.81');
             const reviewName = `solar-${engine.name()}-${width}-dark-system-${theme}`;
-            const disclosure = page.locator('#solarWorkspace > summary');
-            assert.equal(await page.locator('#solarWorkspace').getAttribute('open'), null);
-            assert.equal(await page.locator('#solarPanelChart').isVisible(), false);
-            for (const id of ['solarFlows', 'solarTodayNet', 'solarDayCoverage']) {
-              assert.equal(await page.locator('#' + id).isVisible(), true);
+            assert.equal(await page.locator('#homeSolar details, #homeSolar summary').count(), 0);
+            for (const id of ['solarFlows', 'solarTodayNet', 'solarDayCoverage', 'solarChartPlot', 'solarChart']) {
+              assert.equal(await page.locator('#' + id).isVisible(), true, id + ' should be visible without opening anything');
             }
-            await layout(page, width, reviewName + '-compact');
-            await page.locator('#homeSolar').screenshot({ path: path.join(screenshotRoot, reviewName + '-compact.png'), animations: 'disabled' });
-            await disclosure.press('Enter');
             assert.equal(await page.locator('#solarChartEmpty').isVisible(), false);
             await liveReadingColours(page, ['good', 'cool', 'good']);
             await panelState(page, 'chart');
             await layout(page, width, reviewName + '-chart');
             await page.locator('#homeSolar').screenshot({ path: path.join(screenshotRoot, reviewName + '.png'), animations: 'disabled' });
+            if (width === 1440 && theme === 'dark') {
+              for (const laptopWidth of [1024, 1200]) {
+                await page.setViewportSize({ width: laptopWidth, height: 960 });
+                await layout(page, laptopWidth, reviewName + '-laptop-' + laptopWidth);
+              }
+              await page.setViewportSize({ width, height: 960 });
+            }
             await chartNavigation(page, width, reviewName);
             if (width === 393 && theme === 'dark') await touchNavigation(page, context, engine);
             await page.locator('#solarRange7').click();
@@ -447,14 +467,14 @@ async function touchNavigation(page, context, engine) {
             await page.locator('#solarRange30').click();
             assert.equal(await page.locator('#solarChart .solar-chart-bar').count(), 60, 'all thirty recorded days remain in the energy chart');
             await dailyNavigation(page);
-            await layout(page, width, reviewName + '-chart-30days');
+            await layout(page, width, reviewName + '-chart-30days', { extraControls: true });
 
             // Keyboard switching replaces the shared work area. A full month of
             // log rows must not turn a compact card back into a long page.
             await page.locator('#solarTabChart').focus(); await page.keyboard.press('ArrowRight');
             await panelState(page, 'log', true);
             await boundedLog(page);
-            await layout(page, width, reviewName + '-log');
+            await layout(page, width, reviewName + '-log', { extraControls: true });
             await page.locator('#homeSolar').screenshot({ path: path.join(screenshotRoot, reviewName + '-log.png'), animations: 'disabled' });
             const downloadPromise = page.waitForEvent('download');
             await page.locator('#solarDownload').click();
@@ -467,7 +487,7 @@ async function touchNavigation(page, context, engine) {
             await panelState(page, 'details', true);
             assert.equal(await page.locator('#solarGridTimeline svg rect').count(), 2);
             assert.match(await page.locator('#solarGridTimeline').textContent(), /33% recorded/);
-            await layout(page, width, reviewName + '-details');
+            await layout(page, width, reviewName + '-details', { extraControls: true });
             for (const id of ['solarPvPower', 'solarRatesNote', 'solarDayDetail', 'solarTodayNote', 'solarEnergyThrough', 'solarObservedDetail']) {
               assert.equal(await page.locator('#' + id).isVisible(), true, id + ' must remain available in Details');
             }
@@ -535,10 +555,8 @@ async function touchNavigation(page, context, engine) {
             assert.equal(await page.locator('#solarCoverageBlock').isVisible(), false);
             await liveReadingColours(page, ['neutral', 'neutral', 'neutral']);
             await layout(page, width, reviewName + '-stale', { notice: true });
-            await disclosure.click();
-            assert.equal(await page.locator('#solarPanelChart').isVisible(), false);
+            assert.equal(await page.locator('#solarPanelChart').isVisible(), true);
             assert.equal(await page.locator('#solarObserved').textContent(), '30m ago');
-            await layout(page, width, reviewName + '-compact-stale', { notice: true });
             await refresh(page, 'reset');
             assert.equal(await page.locator('#solarTodayEnergy').textContent(), '–');
             assert.equal(await page.locator('#solarTodayQuality').textContent(), 'Reset');
@@ -564,7 +582,7 @@ async function touchNavigation(page, context, engine) {
       } finally { await browser.close(); }
     }
     assert.deepEqual(failures, [], 'Every solar browser case must pass: ' + JSON.stringify(failures));
-    console.log(`Passed ${checked} solar browser viewport/system-appearance combinations: permanent dark, compact chart/log/details, bounded zoom/pan/reset, keyboard and touch navigation, thirty-row log/CSV, solar/import states, null/zero, stale/offline/recovered, disabled and expired-auth states.`);
+    console.log(`Passed ${checked} solar browser viewport/system-appearance combinations: permanent dark, visible responsive chart, bounded log/details, bounded zoom/pan/reset, keyboard and touch navigation, thirty-row log/CSV, solar/import states, null/zero, stale/offline/recovered, disabled and expired-auth states.`);
   } finally {
     fs.writeFileSync(path.join(screenshotRoot, 'solar-height-metrics.json'), JSON.stringify(heightMetrics, null, 2) + '\n');
     console.log('Solar card heights (CSS px): ' + JSON.stringify(heightMetrics.map(({ context, height, limit }) => ({ context, height, limit }))));

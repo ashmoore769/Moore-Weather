@@ -252,8 +252,8 @@ test('expired authentication hides private values, redirects once and stops poll
 
 test('solar assets and labels stay separate from existing weather and station measurements', () => {
   assert.equal(html, fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8'));
-  assert.match(html, /src="\/solar\.js\?v=9"/);
-  assert.match(html, /href="\/solar\.css\?v=8"/);
+  assert.match(html, /src="\/solar\.js\?v=10"/);
+  assert.match(html, /href="\/solar\.css\?v=9"/);
   assert.match(html, /PV generation · DC/); assert.match(html, /Solar · AC/);
   assert.match(html, /Generated/);
   assert.match(html, /Solar radiation<\/span>[\s\S]*?id="solarRadVal"/);
@@ -412,6 +412,29 @@ test('history lines break at missing data and reported raw gaps instead of joini
   }
 });
 
+test('the solar fill closes at zero on each side of a missing interval and stays separate after zoom', async t => {
+  const data = payload();
+  data.history.points = [1000, 2000, null, 3000, 4000].map((inverterPowerW, index) => ({
+    observedAt: iso(NOW - (4 - index) * 300000), inverterPowerW
+  }));
+  const f = fixture(t, data); await f.start();
+  const shadedSpans = () => {
+    const chart = f.node('solarChart').innerHTML;
+    const area = /<path class="solar-chart-output" d="([^"]+)"/.exec(chart)[1];
+    return area.split('Z').filter(Boolean).map(segment => {
+      const points = [...segment.matchAll(/[ML]([\d.]+) ([\d.]+)/g)].map(([, x, y]) => [Number(x), Number(y)]);
+      assert.equal(points.length, 4, 'two readings and a return to the baseline');
+      const [start, end] = points;
+      assert.deepEqual(points.slice(2), [[end[0], 182], [start[0], 182]]);
+      return [start[0], end[0]];
+    });
+  };
+  // The chart spans 720 units. The missing 11:50 sample lies between the two runs.
+  assert.deepEqual(shadedSpans(), [[350, 352.5], [357.5, 360]]);
+  f.fire('solarZoomIn', 'click');
+  assert.deepEqual(shadedSpans(), [[340, 345], [355, 360]]);
+});
+
 test('isolated valid history points remain visible between missing bins and while zoomed', async t => {
   const data = payload();
   data.history.points = [0, 1, 2, 3, 4].map(index => ({ observedAt: iso(NOW - (4 - index) * 300000),
@@ -425,6 +448,7 @@ test('isolated valid history points remain visible between missing bins and whil
     const path = /<path d="([^"]*)" class="solar-chart-series solar-chart-series-generation"/.exec(chart)[1];
     assert.equal((path.match(/M/g) || []).length, 3);
     assert.ok(!path.includes('L'), 'missing five-minute bins must stay unfilled');
+    assert.doesNotMatch(chart, /class="solar-chart-output"/, 'isolated values cannot create a shaded interval');
     const markers = [...chart.matchAll(/<circle cx="([^"]+)" cy="([^"]+)" r="2.5" class="solar-chart-series solar-chart-series-generation"/g)];
     assert.equal(markers.length, 3, 'all real points have a visible SVG marker');
     for (const [index, expectedY] of [77.6, 42.8, 8].entries()) {
@@ -484,6 +508,7 @@ test('data tabs switch one fixed panel with roving focus and keyboard navigation
   const f = fixture(t); await f.start();
   const entries = [['chart', 'solarTabChart', 'solarPanelChart'], ['log', 'solarTabLog', 'solarPanelLog'], ['details', 'solarTabDetails', 'solarPanelDetails']];
   const check = active => {
+    assert.equal(f.node('solarPeriodControls').hidden, active !== 'chart');
     for (const [name, tab, panel] of entries) {
       assert.equal(f.node(tab).attributes['aria-selected'], String(name === active));
       assert.equal(f.node(tab).attributes.tabindex, name === active ? '0' : '-1');
@@ -502,7 +527,7 @@ test('data tabs switch one fixed panel with roving focus and keyboard navigation
   assert.equal(f.requests.length, requests, 'tab changes reuse cached data');
 });
 
-test('compact public copy retains objective readings and full timestamp access', async t => {
+test('the solar card includes live figures, full timestamps and a directly accessible chart', async t => {
   const f = fixture(t); await f.start();
   assert.equal(f.node('solarHeadline').textContent, 'Solar surplus');
   assert.equal(f.node('solarLiveMoney').textContent, 'Export credit $0.13/hr');
@@ -511,7 +536,10 @@ test('compact public copy retains objective readings and full timestamp access',
   assert.equal(f.node('solarObserved').attributes.title, f.node('solarObservedDetail').textContent);
   const card = html.slice(html.indexOf('<section id="homeSolar"'), html.indexOf('<section id="stationPower"'));
   assert.doesNotMatch(card, /\byour\b|\byou\b|scroll to zoom/i);
-  assert.match(card, /id="solarFlows"[\s\S]*id="solarTodayNet"[\s\S]*<details id="solarWorkspace" class="solar-workspace">\s*<summary>Chart, daily log and details<\/summary>[\s\S]*id="solarPanelDetails"[\s\S]*<\/details>/);
+  assert.doesNotMatch(card, /<details\b|<summary\b/i, 'Home Solar has no disclosure');
+  assert.match(card, /id="solarFlows"[\s\S]*id="solarTodayNet"[\s\S]*id="solarWorkspace"[\s\S]*id="solarPanelChart"[\s\S]*id="solarPanelDetails"/);
+  assert.equal(f.node('solarPanelChart').hidden, false);
+  assert.match(f.node('solarChart').innerHTML, /solar-chart-series-generation/);
   assert.match(card, /aria-label="Download daily solar CSV"/);
   const states = [liveView(payload().current, payload().rates, true), liveView(payload().current, payload().rates, false),
     liveView({ ...payload().current, gridPowerW: 1000 }, payload().rates, true)];
@@ -528,11 +556,12 @@ test('solar navigation zooms the cached view, pans to bounds and resets without 
   const f = fixture(t); await f.start();
   const initial = chartWindow(f), count = f.requests.length;
   assert.equal(initial.span, 86400000);
+  const ticks = () => ['Start', 'Quarter', 'Middle', 'ThreeQuarter', 'End'].map(key => f.node('solarChart' + key).textContent);
+  assert.deepEqual(ticks(), ['00:00', '06:00', '12:00', '18:00', '24:00']);
   assert.equal(f.node('solarZoomReset').disabled, true);
   f.fire('solarZoomIn', 'click');
   assert.equal(chartWindow(f).span, 43200000);
-  assert.equal(f.node('solarChartStart').textContent, '06:00');
-  assert.equal(f.node('solarChartEnd').textContent, '18:00');
+  assert.deepEqual(ticks(), ['06:00', '09:00', '12:00', '15:00', '18:00']);
   f.fire('solarPanEarlier', 'click');
   assert.equal(chartWindow(f).start, initial.start);
   assert.equal(f.node('solarPanEarlier').disabled, true);
@@ -571,7 +600,7 @@ test('pinch follows both contacts and a remaining finger rebases cleanly for pan
   assert.equal(prevented, 1, 'only the multi-touch gesture blocks native scrolling');
 });
 
-test('wheel scrolling remains native and collapsing the workspace releases chart gestures without resetting zoom', async t => {
+test('wheel scrolling stays native and switching tabs releases chart gestures without resetting zoom', async t => {
   const f = fixture(t); await f.start();
   assert.equal(f.node('solarChartPlot').listeners.wheel, undefined);
   f.fire('solarZoomIn', 'click');
@@ -579,9 +608,11 @@ test('wheel scrolling remains native and collapsing the workspace releases chart
   f.fire('solarChartPlot', 'pointermove', { pointerId: 1, clientX: 410, clientY: 80 });
   assert.equal(f.node('solarChartPlot').attributes['data-dragging'], 'true');
   const before = chartWindow(f);
-  f.fire('solarWorkspace', 'toggle', { target: { open: false } });
+  f.fire('solarTabLog', 'click');
+  assert.equal(f.node('solarPanelChart').hidden, true);
   assert.equal(f.node('solarChartPlot').attributes['data-dragging'], 'false');
-  f.fire('solarWorkspace', 'toggle', { target: { open: true } });
+  f.fire('solarTabChart', 'click');
+  assert.equal(f.node('solarPanelChart').hidden, false);
   f.fire('solarChartPlot', 'pointermove', { pointerId: 1, clientX: 190, clientY: 80 });
   assert.deepEqual(chartWindow(f), before);
   assert.equal(f.requests.length, 1);
@@ -604,6 +635,8 @@ test('zoom survives fresh data and metric changes but resets on period changes a
   f.setTime(NOW + 60000); await f.controller.refresh();
   assert.deepEqual(chartWindow(f), todayZoom);
   f.fire('solarRange7', 'click'); assert.equal(chartWindow(f).span, 7 * 86400000);
+  assert.equal(f.node('solarChartQuarter').hidden, true);
+  assert.equal(f.node('solarChartThreeQuarter').hidden, true);
   for (let i = 0; i < 5; i++) f.fire('solarZoomIn', 'click');
   assert.equal(chartWindow(f).span, 3 * 86400000);
   const dailyZoom = chartWindow(f);

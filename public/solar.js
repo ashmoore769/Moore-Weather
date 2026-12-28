@@ -374,6 +374,10 @@
       if (!chart) return;
       for (const [id, value] of [['solarRangeToday', 'today'], ['solarRange7', '7'], ['solarRange30', '30']]) attr(id, 'aria-pressed', range === value);
       hide('solarChartMetricLabel', range === 'today');
+      hide('solarChartQuarter', range !== 'today');
+      hide('solarChartThreeQuarter', range !== 'today');
+      // The toolbar already shows the interval for today's power readings.
+      if (node('solarHistoryNote')) node('solarHistoryNote').className = range === 'today' ? 'solar-note solar-visually-hidden' : 'solar-note';
       const domainKey = date + ':' + range;
       chartBounds = { start: range === 'today' ? dayStart : dayStart - (Number(range) - 1) * DAY_MS, end: dayStart + DAY_MS };
       minChartSpan = range === 'today' ? 3600000 : Math.min(Number(range), 3) * DAY_MS;
@@ -399,13 +403,19 @@
       const y = value => 182 - (value - min) / (max - min) * 174;
       for (const value of [min, (max + min) / 2, max]) content += '<line x1="0" x2="720" y1="' + y(value) + '" y2="' + y(value) + '" class="solar-chart-grid"/>';
       if (range === 'today') {
+        content += '<defs><linearGradient id="solarOutputFade" x1="0" y1="0" x2="0" y2="1"><stop stop-color="var(--green)" stop-opacity=".18"/><stop offset="1" stop-color="var(--green)" stop-opacity=".015"/></linearGradient></defs>';
+        for (const x of [180, 360, 540]) content += '<line x1="' + x + '" x2="' + x + '" y1="8" y2="182" class="solar-chart-time-guide"/>';
         for (const [key, name] of [['inverterPowerW', 'generation'], ['loadPowerW', 'home'], ['gridImportPowerW', 'import']]) {
-          let path = '', runLength = 0, runStart = null, last = null;
+          let path = '', runLength = 0, runStart = null, last = null, area = '';
           const markers = new Map();
           const endRun = () => {
             // A one-point SVG subpath has no visible line. Keep its measured
             // value visible even when missing intervals isolate it on both sides.
             if (runLength === 1) markers.set(runStart.index, runStart);
+            // Close each continuous solar run at zero. Never paint over a gap.
+            if (name === 'generation' && runLength > 1) {
+              area += path.slice(runStart.offset) + 'L' + last.x.toFixed(2) + ' 182L' + runStart.x.toFixed(2) + ' 182Z';
+            }
             runLength = 0; runStart = null;
           };
           chartItems.forEach((item, index) => {
@@ -416,21 +426,26 @@
             const hasGap = typeof item.seriesGaps?.[key] === 'boolean' ? item.seriesGaps[key] : item.hasGap;
             if (item.breakBefore || hasGap) endRun();
             const x = chartPositions[index], py = y(value);
-            path += (runLength ? 'L' : 'M') + x.toFixed(2) + ' ' + py.toFixed(2);
             last = { index, x, y: py };
-            if (!runLength) runStart = last;
+            if (!runLength) runStart = { ...last, offset: path.length };
+            path += (runLength ? 'L' : 'M') + x.toFixed(2) + ' ' + py.toFixed(2);
             runLength++;
             if (hasGap) endRun();
           });
           endRun();
           if (last) markers.set(last.index, last);
+          if (area) content += '<path class="solar-chart-output" d="' + area + '" fill="url(#solarOutputFade)" aria-hidden="true"/>';
           content += '<path d="' + path + '" class="solar-chart-series solar-chart-series-' + name + '"/>';
           for (const point of markers.values()) content += '<circle cx="' + point.x + '" cy="' + point.y + '" r="2.5" class="solar-chart-series solar-chart-series-' + name + '"/>';
         }
         text('solarChartSubtitle', '5-min mean');
         node('solarChartLegend').innerHTML = '<span><i class="solar-dot-generation"></i>Solar</span><span><i class="solar-dot-home"></i>House</span><span><i class="solar-dot-grid"></i>Grid bought</span>';
         const clockLabel = value => Math.abs(value - chartBounds.end) < 1 ? '24:00' : clockTime.format(value);
-        text('solarChartStart', clockLabel(chartWindow.start)); text('solarChartMiddle', clockLabel(chartWindow.start + span / 2)); text('solarChartEnd', clockLabel(chartWindow.end));
+        text('solarChartStart', clockLabel(chartWindow.start));
+        text('solarChartQuarter', clockLabel(chartWindow.start + span / 4));
+        text('solarChartMiddle', clockLabel(chartWindow.start + span / 2));
+        text('solarChartThreeQuarter', clockLabel(chartWindow.start + span * 3 / 4));
+        text('solarChartEnd', clockLabel(chartWindow.end));
         text('solarHistoryNote', 'AEST · 5-minute averages · gaps unfilled');
       } else {
         const step = 720 / (span / DAY_MS), half = Math.min(42, step * .33);
@@ -491,6 +506,7 @@
     function setPanel(value, focus = false) {
       if (!panels.some(([name]) => name === value)) return;
       panel = value;
+      hide('solarPeriodControls', panel !== 'chart');
       if (panel !== 'chart') cancelGesture();
       for (const [name, tabId, panelId] of panels) {
         const active = name === panel;
@@ -699,7 +715,6 @@
       for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) on('solarChartPlot', name, finishPointer);
       on('solarChartPlot', 'touchstart', touchPinch, { passive: false }); on('solarChartPlot', 'touchmove', touchPinch, { passive: false });
       on('solarChartPlot', 'keydown', chartKey);
-      on('solarWorkspace', 'toggle', event => { if (!event.target.open) cancelGesture(); });
       on('solarDownload', 'click', downloadCsv);
       paint(); renderData(); schedulePaint(); refresh();
     }
