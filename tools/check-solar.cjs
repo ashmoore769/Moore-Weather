@@ -132,7 +132,7 @@ async function layout(page, width, context, { notice = false, extraControls = fa
   });
   // A chart is part of the initial card. Log, details and multi-day controls
   // may use a little more height, but their content must stay bounded.
-  const defaultLimit = width >= 900 ? 480 : width >= 361 ? 850 : 880;
+  const defaultLimit = width >= 768 ? 480 : width >= 361 ? 850 : 880;
   const limit = defaultLimit + (extraControls ? 70 : 0) + (notice ? 100 : 0);
   heightMetrics.push({ context, width, height: Math.round(result.height * 10) / 10, limit,
     panels: result.panels.filter(panel => !panel.hidden).map(panel => ({ id: panel.id, height: Math.round(panel.height * 10) / 10 })) });
@@ -149,7 +149,7 @@ async function layout(page, width, context, { notice = false, extraControls = fa
       context + ' has hidden or clipped content: ' + JSON.stringify(item));
   }
   assert.ok(hero.bottom <= flows.top + 1 && flows.bottom <= totals.top + 1, context + ' live figures and totals overlap');
-  if (width >= 900) {
+  if (width >= 768) {
     assert.ok(Math.max(hero.right, flows.right, totals.right) <= workspace.left + 1 &&
       workspace.top < flows.bottom && workspace.bottom > flows.top, context + ' needs live readings on the left and history beside them');
   } else {
@@ -448,6 +448,12 @@ async function touchNavigation(page, context, engine) {
             await panelState(page, 'chart');
             await layout(page, width, reviewName + '-chart');
             await page.locator('#homeSolar').screenshot({ path: path.join(screenshotRoot, reviewName + '.png'), animations: 'disabled' });
+            if (width === 393 && theme === 'dark') {
+              await page.setViewportSize({ width: 768, height: 1024 });
+              const tablet = await layout(page, 768, reviewName + '-tablet');
+              assert.ok(tablet.plot.width >= 300, 'portrait tablet keeps a full graph alongside the power flow');
+              await page.setViewportSize({ width, height: 960 });
+            }
             if (width === 1440 && theme === 'dark') {
               for (const laptopWidth of [1024, 1200]) {
                 await page.setViewportSize({ width: laptopWidth, height: 960 });

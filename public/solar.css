@@ -197,7 +197,12 @@
  .solar-layout { gap:15px; }
  .solar-workspace { padding-left:15px; }
 }
-@container home-solar (max-width:799px) {
+/* Tablet portrait can fit the three live readings across and a 300px plot. */
+@container home-solar (min-width:670px) and (max-width:799px) {
+ .solar-layout { grid-template-columns:minmax(0,45fr) minmax(0,55fr); gap:12px; }
+ .solar-workspace { padding-left:12px; }
+}
+@container home-solar (width < 670px) {
  .solar-title-icon { width:19px; height:19px; }
  .solar-layout { grid-template-columns:minmax(0,1fr); gap:9px; }
  .solar-summary { gap:8px; }

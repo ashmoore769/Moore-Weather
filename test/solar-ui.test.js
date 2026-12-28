@@ -253,7 +253,7 @@ test('expired authentication hides private values, redirects once and stops poll
 test('solar assets and labels stay separate from existing weather and station measurements', () => {
   assert.equal(html, fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8'));
   assert.match(html, /src="\/solar\.js\?v=10"/);
-  assert.match(html, /href="\/solar\.css\?v=9"/);
+  assert.match(html, /href="\/solar\.css\?v=10"/);
   assert.match(html, /PV generation · DC/); assert.match(html, /Solar · AC/);
   assert.match(html, /Generated/);
   assert.match(html, /Solar radiation<\/span>[\s\S]*?id="solarRadVal"/);
